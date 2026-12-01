@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Focal.Web/Focal.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Focal.Tests/Focal.Tests.csproj" />
+  </Folder>
+</Solution>
