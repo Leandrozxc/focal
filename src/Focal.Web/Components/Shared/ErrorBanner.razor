@@ -1,0 +1,18 @@
+@if (!string.IsNullOrWhiteSpace(Message))
+{
+    <div class="banner banner-error" role="alert">
+        <span>@Message</span>
+        @if (OnDismiss.HasDelegate)
+        {
+            <button type="button" class="btn btn-ghost btn-sm" @onclick="OnDismiss">Dismiss</button>
+        }
+    </div>
+}
+
+@code {
+    [Parameter]
+    public string? Message { get; set; }
+
+    [Parameter]
+    public EventCallback OnDismiss { get; set; }
+}

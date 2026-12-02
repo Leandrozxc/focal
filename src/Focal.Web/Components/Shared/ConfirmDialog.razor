@@ -1,0 +1,27 @@
+@if (IsOpen)
+{
+    <div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title">
+        <div class="modal-card">
+            <h3 id="confirm-dialog-title" class="modal-title">@Title</h3>
+            @if (!string.IsNullOrWhiteSpace(Message))
+            {
+                <p class="modal-body">@Message</p>
+            }
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" @onclick="OnCancel">@CancelText</button>
+                <button type="button" class="btn @(IsDestructive ? "btn-danger" : "btn-primary")" @onclick="OnConfirm">@ConfirmText</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public string ConfirmText { get; set; } = "Confirm";
+    [Parameter] public string CancelText { get; set; } = "Cancel";
+    [Parameter] public bool IsDestructive { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+}

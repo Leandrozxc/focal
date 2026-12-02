@@ -1,0 +1,119 @@
+@inherits LayoutComponentBase
+@inject IJSRuntime JS
+@inject ICurrentUserService CurrentUser
+@inject IUserPreferencesService PreferencesService
+
+<div class="focal-shell">
+    <header class="focal-header">
+        <div class="focal-header-inner">
+            <NavLink href="" Match="NavLinkMatch.All" class="focal-brand" aria-label="FOCAL Home">
+                <span class="focal-brand-mark" aria-hidden="true"></span>
+                <span>FOCAL</span>
+            </NavLink>
+
+            <nav class="focal-nav" aria-label="Primary Navigation">
+                <NavLink href="" Match="NavLinkMatch.All" class="focal-nav-link">Focus</NavLink>
+                <NavLink href="tasks" class="focal-nav-link">Tasks</NavLink>
+                <NavLink href="history" class="focal-nav-link">History</NavLink>
+                <NavLink href="settings" class="focal-nav-link">Settings</NavLink>
+            </nav>
+
+            <div class="focal-header-actions">
+                <button type="button"
+                        class="btn btn-icon"
+                        @onclick="ToggleThemeAsync"
+                        title="Switch color theme"
+                        aria-label="Switch color theme">
+                    @if (_isLight)
+                    {
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z" />
+                        </svg>
+                    }
+                    else
+                    {
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="4" />
+                            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                        </svg>
+                    }
+                </button>
+
+                <AuthorizeView>
+                    <Authorized>
+                        <form method="post" action="/account/perform-logout" style="display:inline;">
+                            <AntiforgeryToken />
+                            <button type="submit" class="btn btn-ghost btn-sm" title="Sign out">Sign out</button>
+                        </form>
+                    </Authorized>
+                </AuthorizeView>
+            </div>
+        </div>
+    </header>
+
+    <main class="focal-main">
+        @Body
+    </main>
+</div>
+
+@code {
+    private bool _isLight;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        var userId = await CurrentUser.GetUserIdAsync();
+        if (!string.IsNullOrWhiteSpace(userId))
+        {
+            var prefsRes = await PreferencesService.GetPreferencesAsync(userId);
+            if (prefsRes.Succeeded && prefsRes.Value is not null)
+            {
+                var mode = prefsRes.Value.ThemeMode.ToString().ToLowerInvariant();
+                await JS.InvokeAsync<string>("focal.applyTheme", mode);
+                _isLight = prefsRes.Value.ThemeMode == ThemeMode.Light;
+                StateHasChanged();
+                return;
+            }
+        }
+
+        var current = await JS.InvokeAsync<string>("focal.getTheme");
+        _isLight = string.Equals(current, "light", StringComparison.OrdinalIgnoreCase);
+        StateHasChanged();
+    }
+
+    private async Task ToggleThemeAsync()
+    {
+        var nextMode = _isLight ? ThemeMode.Dark : ThemeMode.Light;
+        var nextStr = nextMode == ThemeMode.Light ? "light" : "dark";
+        await JS.InvokeAsync<string>("focal.applyTheme", nextStr);
+        _isLight = !_isLight;
+
+        var userId = await CurrentUser.GetUserIdAsync();
+        if (string.IsNullOrWhiteSpace(userId)) return;
+
+        var currentRes = await PreferencesService.GetPreferencesAsync(userId);
+        if (!currentRes.Succeeded || currentRes.Value is null) return;
+
+        var p = currentRes.Value;
+        await PreferencesService.UpdatePreferencesAsync(userId, new UpdatePreferencesRequest
+        {
+            PreferredName = p.PreferredName,
+            PrimaryStudyPurpose = p.PrimaryStudyPurpose,
+            PreferredFocusMinutes = p.PreferredFocusMinutes,
+            PreferredBreakMinutes = p.PreferredBreakMinutes,
+            LongBreakMinutes = p.LongBreakMinutes,
+            SessionsBeforeLongBreak = p.SessionsBeforeLongBreak,
+            MinFocusMinutes = p.MinFocusMinutes,
+            MaxFocusMinutes = p.MaxFocusMinutes,
+            AdaptationEnabled = p.AdaptationEnabled,
+            AdaptationSensitivity = p.AdaptationSensitivity,
+            StudyScheduleNote = p.StudyScheduleNote,
+            ThemeMode = nextMode,
+            EnableBrowserNotifications = p.EnableBrowserNotifications,
+            EnableSoundCues = p.EnableSoundCues,
+            EnableStretchReminders = p.EnableStretchReminders,
+            EnableHydrationReminders = p.EnableHydrationReminders
+        });
+    }
+}

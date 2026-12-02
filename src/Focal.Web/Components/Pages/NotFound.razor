@@ -1,0 +1,14 @@
+@page "/not-found"
+@layout MainLayout
+@inject NavigationManager Navigation
+
+<PageTitle>Page Not Found — FOCAL</PageTitle>
+
+<EmptyState Title="Page not found"
+            Description="The page you requested doesn't exist or has moved.">
+    <Action>
+        <button type="button" class="btn btn-primary" @onclick='() => Navigation.NavigateTo("/")'>
+            Return to Focus
+        </button>
+    </Action>
+</EmptyState>

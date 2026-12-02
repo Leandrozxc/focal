@@ -1,0 +1,38 @@
+@page "/Error"
+@attribute [AllowAnonymous]
+@layout FocusLayout
+@using System.Diagnostics
+
+<PageTitle>Something went wrong — FOCAL</PageTitle>
+
+<main class="focus-shell-main">
+    <div class="centered-panel stack-md">
+        <StatusBadge Text="Unexpected Error" Variant="danger" />
+        <h2>Something went wrong</h2>
+        <p class="field-hint">
+            FOCAL encountered an unexpected error while processing your request. Your saved sessions and tasks remain intact.
+        </p>
+
+        @if (ShowRequestId)
+        {
+            <div class="surface-subtle">
+                <span class="field-hint">Reference ID: <code class="tabular-nums">@RequestId</code></span>
+            </div>
+        }
+
+        <div style="margin-top: var(--space-2);">
+            <a href="/" class="btn btn-primary">Return to Focus</a>
+        </div>
+    </div>
+</main>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? RequestId { get; set; }
+    private bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
+
+    protected override void OnInitialized() =>
+        RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}

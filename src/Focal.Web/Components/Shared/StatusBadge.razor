@@ -1,0 +1,15 @@
+<span class="badge @VariantClass">@Text</span>
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = string.Empty;
+    [Parameter] public string Variant { get; set; } = "default";
+
+    private string VariantClass => Variant switch
+    {
+        "accent" => "badge-accent",
+        "success" => "badge-success",
+        "warning" => "badge-warning",
+        "danger" => "badge-danger",
+        _ => string.Empty
+    };
+}
