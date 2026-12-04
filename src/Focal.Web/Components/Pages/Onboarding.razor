@@ -1,0 +1,274 @@
+@page "/onboarding"
+@attribute [Authorize]
+@layout FocusLayout
+@inject ICurrentUserService CurrentUser
+@inject IUserPreferencesService PreferencesService
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Welcome — FOCAL</PageTitle>
+
+<div class="focus-active-topbar">
+    <span class="focal-brand">
+        <span class="focal-brand-mark" aria-hidden="true"></span>
+        <span>FOCAL</span>
+    </span>
+    <button type="button" class="btn btn-ghost btn-sm" @onclick="SkipAsync" disabled="@_saving">
+        Skip for now
+    </button>
+</div>
+
+<main class="focus-shell-main">
+    @if (_loading)
+    {
+        <LoadingState Message="Preparing your workspace..." />
+    }
+    else
+    {
+        <div class="centered-panel stack-lg">
+            <div class="step-indicator" aria-label="Onboarding progress">
+                <div class="step-dot @(_step >= 1 ? "active" : "")"></div>
+                <div class="step-dot @(_step >= 2 ? "active" : "")"></div>
+                <div class="step-dot @(_step >= 3 ? "active" : "")"></div>
+            </div>
+
+            <ErrorBanner Message="@_error" OnDismiss="() => _error = null" />
+
+            @if (_step == 1)
+            {
+                <div class="stack-md">
+                    <h2>Set up your study rhythm</h2>
+                    <p class="field-hint">A few quick details help FOCAL recommend a sustainable starting interval.</p>
+
+                    <div class="field">
+                        <label class="field-label" for="ob-name">Preferred name</label>
+                        <input id="ob-name" type="text" class="input" @bind="_model.PreferredName" placeholder="How should FOCAL greet you?" maxlength="60" />
+                    </div>
+
+                    <div class="field">
+                        <label class="field-label" for="ob-purpose">Primary study purpose</label>
+                        <select id="ob-purpose" class="select" @bind="_model.PrimaryStudyPurpose" @bind:after="ApplyRecommendation">
+                            <option value="General Study">General Study</option>
+                            <option value="Exam Preparation">Exam Preparation</option>
+                            <option value="Coding & Problem Solving">Coding &amp; Problem Solving</option>
+                            <option value="Reading & Research">Reading &amp; Research</option>
+                            <option value="Writing & Assignments">Writing &amp; Assignments</option>
+                        </select>
+                    </div>
+
+                    @if (_recommendation is not null)
+                    {
+                        <div class="surface-subtle">
+                            <p class="field-hint" style="line-height: 1.55;">@_recommendation.Rationale</p>
+                        </div>
+                    }
+                </div>
+            }
+            else if (_step == 2)
+            {
+                <div class="stack-md">
+                    <h2>Choose your starting pace</h2>
+                    <p class="field-hint">FOCAL will adapt gently within your preferred comfort bounds.</p>
+
+                    <div class="form-grid-2">
+                        <div class="field">
+                            <label class="field-label" for="ob-focus">Focus duration (min)</label>
+                            <input id="ob-focus" type="number" class="input tabular-nums" min="10" max="90" @bind="_model.PreferredFocusMinutes" />
+                        </div>
+                        <div class="field">
+                            <label class="field-label" for="ob-break">Break duration (min)</label>
+                            <input id="ob-break" type="number" class="input tabular-nums" min="3" max="20" @bind="_model.PreferredBreakMinutes" />
+                        </div>
+                        <div class="field">
+                            <label class="field-label" for="ob-min">Minimum focus (min)</label>
+                            <input id="ob-min" type="number" class="input tabular-nums" min="10" max="60" @bind="_model.MinFocusMinutes" />
+                        </div>
+                        <div class="field">
+                            <label class="field-label" for="ob-max">Maximum focus (min)</label>
+                            <input id="ob-max" type="number" class="input tabular-nums" min="20" max="90" @bind="_model.MaxFocusMinutes" />
+                        </div>
+                    </div>
+
+                    <div class="field">
+                        <label class="field-label" for="ob-schedule">Optional study schedule</label>
+                        <input id="ob-schedule" type="text" class="input" @bind="_model.StudyScheduleNote" placeholder="e.g., Weeknights 7–9 PM" maxlength="160" />
+                    </div>
+
+                    <div class="row-between">
+                        <span class="field-label">Appearance</span>
+                        <div class="segmented" role="group" aria-label="Theme preference">
+                            <button type="button" class="segmented-item @(_model.ThemeMode == ThemeMode.Dark ? "active" : "")" @onclick="() => SelectThemeAsync(ThemeMode.Dark)">Dark</button>
+                            <button type="button" class="segmented-item @(_model.ThemeMode == ThemeMode.Light ? "active" : "")" @onclick="() => SelectThemeAsync(ThemeMode.Light)">Light</button>
+                            <button type="button" class="segmented-item @(_model.ThemeMode == ThemeMode.System ? "active" : "")" @onclick="() => SelectThemeAsync(ThemeMode.System)">System</button>
+                        </div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="stack-md">
+                    <h2>Your starting configuration</h2>
+                    <p class="field-hint">You can adjust any of these later in Settings or override any session directly.</p>
+
+                    <div class="surface-subtle stack-sm">
+                        @if (!string.IsNullOrWhiteSpace(_model.PreferredName))
+                        {
+                            <div class="row-between">
+                                <span class="field-hint">Name</span>
+                                <strong>@_model.PreferredName</strong>
+                            </div>
+                        }
+                        <div class="row-between">
+                            <span class="field-hint">Study Purpose</span>
+                            <strong>@_model.PrimaryStudyPurpose</strong>
+                        </div>
+                        <div class="row-between">
+                            <span class="field-hint">Starting Focus</span>
+                            <strong class="tabular-nums">@_model.PreferredFocusMinutes min</strong>
+                        </div>
+                        <div class="row-between">
+                            <span class="field-hint">Comfort Range</span>
+                            <strong class="tabular-nums">@_model.MinFocusMinutes–@_model.MaxFocusMinutes min</strong>
+                        </div>
+                        <div class="row-between">
+                            <span class="field-hint">Short / Long Break</span>
+                            <strong class="tabular-nums">@_model.PreferredBreakMinutes / @_model.LongBreakMinutes min</strong>
+                        </div>
+                        <div class="row-between">
+                            <span class="field-hint">Adaptive Mode</span>
+                            <strong>@_model.AdaptationSensitivity</strong>
+                        </div>
+                    </div>
+                </div>
+            }
+
+            <div class="row-between">
+                @if (_step > 1)
+                {
+                    <button type="button" class="btn btn-ghost" @onclick="() => _step--" disabled="@_saving">Back</button>
+                }
+                else
+                {
+                    <span></span>
+                }
+
+                @if (_step < 3)
+                {
+                    <button type="button" class="btn btn-primary" @onclick="NextStep">Continue</button>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-primary" @onclick="CompleteAsync" disabled="@_saving">
+                        @(_saving ? "Saving..." : "Start Focusing")
+                    </button>
+                }
+            </div>
+        </div>
+    }
+</main>
+
+@code {
+    private int _step = 1;
+    private bool _loading = true;
+    private bool _saving;
+    private string? _error;
+    private string? _userId;
+    private UpdatePreferencesRequest _model = new();
+    private InitialConfigRecommendation? _recommendation;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _userId = await CurrentUser.GetUserIdAsync();
+        if (!string.IsNullOrWhiteSpace(_userId))
+        {
+            var res = await PreferencesService.GetPreferencesAsync(_userId);
+            if (res.Succeeded && res.Value is not null)
+            {
+                var p = res.Value;
+                _model = new UpdatePreferencesRequest
+                {
+                    PreferredName = p.PreferredName,
+                    PrimaryStudyPurpose = p.PrimaryStudyPurpose,
+                    PreferredFocusMinutes = p.PreferredFocusMinutes,
+                    PreferredBreakMinutes = p.PreferredBreakMinutes,
+                    LongBreakMinutes = p.LongBreakMinutes,
+                    SessionsBeforeLongBreak = p.SessionsBeforeLongBreak,
+                    MinFocusMinutes = p.MinFocusMinutes,
+                    MaxFocusMinutes = p.MaxFocusMinutes,
+                    AdaptationEnabled = p.AdaptationEnabled,
+                    AdaptationSensitivity = p.AdaptationSensitivity,
+                    StudyScheduleNote = p.StudyScheduleNote,
+                    ThemeMode = p.ThemeMode,
+                    EnableBrowserNotifications = p.EnableBrowserNotifications,
+                    EnableSoundCues = p.EnableSoundCues,
+                    EnableStretchReminders = p.EnableStretchReminders,
+                    EnableHydrationReminders = p.EnableHydrationReminders
+                };
+            }
+        }
+
+        _recommendation = PreferencesService.RecommendInitialConfiguration(_model.PrimaryStudyPurpose);
+        _loading = false;
+    }
+
+    private void ApplyRecommendation()
+    {
+        _recommendation = PreferencesService.RecommendInitialConfiguration(_model.PrimaryStudyPurpose);
+        _model.PreferredFocusMinutes = _recommendation.FocusMinutes;
+        _model.PreferredBreakMinutes = _recommendation.BreakMinutes;
+        _model.LongBreakMinutes = _recommendation.LongBreakMinutes;
+        _model.MinFocusMinutes = _recommendation.MinFocusMinutes;
+        _model.MaxFocusMinutes = _recommendation.MaxFocusMinutes;
+    }
+
+    private void NextStep()
+    {
+        _error = null;
+        if (_step == 2 && (_model.MinFocusMinutes > _model.MaxFocusMinutes
+            || _model.PreferredFocusMinutes < _model.MinFocusMinutes
+            || _model.PreferredFocusMinutes > _model.MaxFocusMinutes))
+        {
+            _error = "Preferred focus duration must be between your minimum and maximum bounds.";
+            return;
+        }
+        _step++;
+    }
+
+    private async Task SelectThemeAsync(ThemeMode mode)
+    {
+        _model.ThemeMode = mode;
+        await JS.InvokeAsync<string>("focal.applyTheme", mode.ToString().ToLowerInvariant());
+    }
+
+    private async Task CompleteAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_userId)) return;
+        _saving = true;
+        _error = null;
+
+        var res = await PreferencesService.CompleteOnboardingAsync(_userId, _model, skipped: false);
+        _saving = false;
+
+        if (!res.Succeeded)
+        {
+            _error = res.ErrorMessage ?? "Could not save your preferences.";
+            return;
+        }
+
+        Navigation.NavigateTo("/");
+    }
+
+    private async Task SkipAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_userId))
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+
+        _saving = true;
+        await PreferencesService.CompleteOnboardingAsync(_userId, null, skipped: true);
+        _saving = false;
+        Navigation.NavigateTo("/");
+    }
+}

@@ -1,0 +1,70 @@
+@page "/account/login"
+@attribute [AllowAnonymous]
+@layout FocusLayout
+
+<PageTitle>Sign In — FOCAL</PageTitle>
+
+<main class="focus-shell-main">
+    <div class="centered-panel stack-lg">
+        <div class="stack-sm">
+            <span class="focal-brand">
+                <span class="focal-brand-mark" aria-hidden="true"></span>
+                <span>FOCAL</span>
+            </span>
+            <h1 style="margin-top: var(--space-3);">Sign in</h1>
+            <p class="field-hint">Continue your study rhythm where you left off.</p>
+        </div>
+
+        <ErrorBanner Message="@Error" />
+
+        <form method="post" action="/account/perform-login" class="stack-md">
+            <AntiforgeryToken />
+            @if (!string.IsNullOrWhiteSpace(ReturnUrl))
+            {
+                <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+            }
+
+            <div class="field">
+                <label class="field-label" for="login-email">Email</label>
+                <input id="login-email"
+                       name="email"
+                       type="email"
+                       class="input"
+                       required
+                       autocomplete="email"
+                       placeholder="you@example.com" />
+            </div>
+
+            <div class="field">
+                <label class="field-label" for="login-password">Password</label>
+                <input id="login-password"
+                       name="password"
+                       type="password"
+                       class="input"
+                       required
+                       autocomplete="current-password" />
+            </div>
+
+            <label class="row" style="font-size: var(--text-sm); color: var(--text-secondary); cursor: pointer;">
+                <input type="checkbox" name="rememberMe" value="true" checked />
+                <span>Keep me signed in</span>
+            </label>
+
+            <button type="submit" class="btn btn-primary" style="width: 100%;">
+                Sign In
+            </button>
+        </form>
+
+        <p class="field-hint" style="text-align: center;">
+            New to FOCAL? <a href="/account/register" style="color: var(--accent-text);">Create an account</a>
+        </p>
+    </div>
+</main>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+}
