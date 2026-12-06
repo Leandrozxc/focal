@@ -1,0 +1,471 @@
+@page "/focus/active"
+@attribute [Authorize]
+@layout FocusLayout
+@implements IDisposable
+@inject ICurrentUserService CurrentUser
+@inject IFocusSessionService SessionService
+@inject IAdaptiveRecommendationService RecommendationService
+@inject IUserPreferencesService PreferencesService
+@inject TimeProvider Clock
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>@PageTitleText</PageTitle>
+
+@if (_loading)
+{
+    <main class="focus-shell-main">
+        <LoadingState Message="Restoring your session..." />
+    </main>
+}
+else if (_completedSummary is not null)
+{
+    <div class="focus-active-topbar">
+        <span class="focal-brand">
+            <span class="focal-brand-mark" aria-hidden="true"></span>
+            <span>FOCAL</span>
+        </span>
+        <button type="button" class="btn btn-ghost btn-sm" @onclick='() => Navigation.NavigateTo("/")'>
+            Return to Focus
+        </button>
+    </div>
+
+    <main class="focus-shell-main">
+        <div class="centered-panel stack-lg">
+            @if (_completedSummary.Phase == SessionPhase.Focus)
+            {
+                <div class="stack-sm">
+                    <StatusBadge Text="@(_completedSummary.Status == SessionStatus.Completed ? "Session Complete" : "Session Ended Early")"
+                                 Variant="@(_completedSummary.Status == SessionStatus.Completed ? "success" : "warning")" />
+                    <h2 style="margin-top: var(--space-2);">
+                        @(_completedSummary.Status == SessionStatus.Completed ? "Well done." : "Session saved.")
+                    </h2>
+                    <p class="field-hint">
+                        Focused for <strong class="tabular-nums">@FormatDurationHuman(_completedSummary.ActualFocusedSeconds)</strong>
+                        of @_completedSummary.PlannedDurationMinutes min planned.
+                    </p>
+                </div>
+
+                <div class="surface-subtle">
+                    <p class="field-hint" style="line-height: 1.55;">@_completedSummary.NextFocusSummary</p>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(_userId))
+                {
+                    <ReflectionCard UserId="@_userId"
+                                    SessionId="@_completedSummary.SessionId"
+                                    OnReflectionSaved="RefreshRecommendationAfterReflectionAsync" />
+                }
+
+                <div class="stack-sm">
+                    <button type="button" class="btn btn-primary" style="width: 100%;" @onclick="StartRecommendedBreakAsync" disabled="@_busy">
+                        Start @(_completedSummary.RecommendedNextBreakPhase == SessionPhase.LongBreak ? "Long" : "Short") Break (@_completedSummary.RecommendedNextBreakMinutes min)
+                    </button>
+                    <button type="button" class="btn btn-secondary" style="width: 100%;" @onclick='() => Navigation.NavigateTo("/")'>
+                        Return to Study
+                    </button>
+                </div>
+            }
+            else
+            {
+                <div class="stack-sm">
+                    <StatusBadge Text="Break Complete" Variant="success" />
+                    <h2 style="margin-top: var(--space-2);">Ready to return?</h2>
+                    <p class="field-hint">Your break is finished. Head back when you're ready for your next focus interval.</p>
+                </div>
+
+                <button type="button" class="btn btn-primary" style="width: 100%;" @onclick='() => Navigation.NavigateTo("/")'>
+                    Return to Study
+                </button>
+            }
+        </div>
+    </main>
+}
+else if (_session is null)
+{
+    <main class="focus-shell-main">
+        <div style="width: 100%; max-width: 460px;">
+            <EmptyState Title="No active focus session"
+                        Description="Start a recommended focus session from your Focus workspace to enter distraction-free mode.">
+                <Action>
+                    <button type="button" class="btn btn-primary" @onclick='() => Navigation.NavigateTo("/")'>
+                        Go to Focus
+                    </button>
+                </Action>
+            </EmptyState>
+        </div>
+    </main>
+}
+else
+{
+    <div class="focus-active-topbar">
+        <StatusBadge Text="@PhaseBadgeText" Variant="@PhaseBadgeVariant" />
+
+        <div class="row">
+            <button type="button" class="btn btn-ghost btn-sm" @onclick="ToggleFullscreenAsync">
+                @(_isFullscreen ? "Exit Fullscreen" : "Fullscreen")
+            </button>
+            @if (_session.Phase == SessionPhase.Focus)
+            {
+                <button type="button" class="btn btn-ghost btn-sm" @onclick="() => _showExitConfirm = true" disabled="@_busy">
+                    End Session
+                </button>
+            }
+            else
+            {
+                <button type="button" class="btn btn-ghost btn-sm" @onclick="ReturnToStudyFromBreakAsync" disabled="@_busy">
+                    Return to Study
+                </button>
+            }
+        </div>
+    </div>
+
+    <main class="focus-shell-main">
+        <ErrorBanner Message="@_error" OnDismiss="() => _error = null" />
+
+        @if (!string.IsNullOrWhiteSpace(_session.ObjectiveText))
+        {
+            <div class="focus-objective-pill">
+                @if (!string.IsNullOrWhiteSpace(_session.SubjectName))
+                {
+                    <strong>@_session.SubjectName</strong>
+                    <span aria-hidden="true">·</span>
+                }
+                <span>@_session.ObjectiveText</span>
+            </div>
+        }
+
+        <div class="focus-timer-display" aria-live="off">
+            @FormattedRemaining
+        </div>
+
+        <div class="focus-progress-track" role="progressbar" aria-valuenow="@CurrentProgressPercent" aria-valuemin="0" aria-valuemax="100">
+            <div class="focus-progress-fill" style="width: @($"{CurrentProgressPercent}%")"></div>
+        </div>
+
+        <div class="focus-controls">
+            @if (_session.Status == SessionStatus.Paused)
+            {
+                <button type="button" class="btn btn-primary btn-lg" @onclick="ResumeAsync" disabled="@_busy">
+                    Resume
+                </button>
+            }
+            else
+            {
+                <button type="button" class="btn btn-secondary btn-lg" @onclick="PauseAsync" disabled="@_busy">
+                    Pause
+                </button>
+            }
+
+            @if (_session.Phase != SessionPhase.Focus)
+            {
+                <button type="button" class="btn btn-primary btn-lg" @onclick="ReturnToStudyFromBreakAsync" disabled="@_busy">
+                    Return to Study
+                </button>
+            }
+        </div>
+
+        @if (_session.Phase != SessionPhase.Focus)
+        {
+            <BreakReminders ShowStretch="@_prefs.EnableStretchReminders"
+                            ShowHydration="@_prefs.EnableHydrationReminders" />
+        }
+    </main>
+
+    <ConfirmDialog IsOpen="_showExitConfirm"
+                   Title="End focus session early?"
+                   Message="You still have time remaining. Ending now will save your elapsed focus time and exit Focus Mode."
+                   ConfirmText="End Session"
+                   CancelText="Keep Focusing"
+                   IsDestructive="true"
+                   OnConfirm="ConfirmEndEarlyAsync"
+                   OnCancel="() => _showExitConfirm = false" />
+}
+
+@code {
+    private bool _loading = true;
+    private bool _busy;
+    private bool _isFullscreen;
+    private bool _showExitConfirm;
+    private bool _completing;
+    private string? _userId;
+    private string? _error;
+
+    private UserPreferencesDto _prefs = new();
+    private ActiveSessionDto? _session;
+    private CompletedSessionSummaryDto? _completedSummary;
+
+    private PeriodicTimer? _uiTimer;
+    private CancellationTokenSource? _cts;
+
+    private int CurrentElapsedSeconds
+    {
+        get
+        {
+            if (_session is null) return 0;
+            var plannedSeconds = Math.Max(0, _session.PlannedDurationMinutes * 60);
+            var referenceUtc = _session.Status == SessionStatus.Paused && _session.PausedAtUtc.HasValue
+                ? _session.PausedAtUtc.Value
+                : Clock.GetUtcNow().UtcDateTime;
+            var raw = (int)Math.Floor((referenceUtc - _session.StartedAtUtc).TotalSeconds) - _session.AccumulatedPausedSeconds;
+            return Math.Clamp(raw, 0, plannedSeconds);
+        }
+    }
+
+    private int CurrentRemainingSeconds
+    {
+        get
+        {
+            if (_session is null) return 0;
+            return Math.Max(0, (_session.PlannedDurationMinutes * 60) - CurrentElapsedSeconds);
+        }
+    }
+
+    private int CurrentProgressPercent
+    {
+        get
+        {
+            if (_session is null || _session.PlannedDurationMinutes <= 0) return 0;
+            return Math.Clamp((int)Math.Round((double)CurrentElapsedSeconds / (_session.PlannedDurationMinutes * 60) * 100), 0, 100);
+        }
+    }
+
+    private string FormattedRemaining => $"{CurrentRemainingSeconds / 60:D2}:{CurrentRemainingSeconds % 60:D2}";
+
+    private string PageTitleText => _session is not null
+        ? $"{FormattedRemaining} — FOCAL"
+        : _completedSummary is not null
+            ? "Session Complete — FOCAL"
+            : "Focus Mode — FOCAL";
+
+    private string PhaseBadgeText => _session switch
+    {
+        null => "Focus Mode",
+        { Status: SessionStatus.Paused } => "Paused",
+        { Phase: SessionPhase.ShortBreak } => "Short Break",
+        { Phase: SessionPhase.LongBreak } => "Long Break",
+        _ => "Focus Mode"
+    };
+
+    private string PhaseBadgeVariant => _session switch
+    {
+        { Status: SessionStatus.Paused } => "warning",
+        { Phase: SessionPhase.ShortBreak or SessionPhase.LongBreak } => "success",
+        _ => "accent"
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _userId = await CurrentUser.GetUserIdAsync();
+        if (string.IsNullOrWhiteSpace(_userId))
+        {
+            _loading = false;
+            return;
+        }
+
+        var prefsRes = await PreferencesService.GetPreferencesAsync(_userId);
+        if (prefsRes.Succeeded && prefsRes.Value is not null)
+        {
+            _prefs = prefsRes.Value;
+        }
+
+        _session = await SessionService.GetActiveSessionAsync(_userId);
+        _loading = false;
+
+        if (_session is not null && _session.Status == SessionStatus.Active && _session.IsTimeElapsed)
+        {
+            await HandleSessionCompleteAsync(notifyUser: false);
+            return;
+        }
+
+        StartDisplayLoop();
+    }
+
+    private void StartDisplayLoop()
+    {
+        StopDisplayLoop();
+        _cts = new CancellationTokenSource();
+        _uiTimer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        _ = RunDisplayLoopAsync(_cts.Token);
+    }
+
+    private void StopDisplayLoop()
+    {
+        _cts?.Cancel();
+        _uiTimer?.Dispose();
+        _cts?.Dispose();
+        _uiTimer = null;
+        _cts = null;
+    }
+
+    private async Task RunDisplayLoopAsync(CancellationToken token)
+    {
+        try
+        {
+            while (_uiTimer is not null && await _uiTimer.WaitForNextTickAsync(token))
+            {
+                await InvokeAsync(async () =>
+                {
+                    if (_session is not null && _session.Status == SessionStatus.Active && CurrentRemainingSeconds <= 0 && !_completing)
+                    {
+                        await HandleSessionCompleteAsync(notifyUser: true);
+                    }
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Expected on dispose
+        }
+    }
+
+    private async Task PauseAsync()
+    {
+        if (_session is null || string.IsNullOrWhiteSpace(_userId)) return;
+        _busy = true;
+        _error = null;
+        var res = await SessionService.PauseSessionAsync(_userId, _session.Id);
+        _busy = false;
+        if (res.Succeeded) _session = res.Value;
+        else _error = res.ErrorMessage;
+    }
+
+    private async Task ResumeAsync()
+    {
+        if (_session is null || string.IsNullOrWhiteSpace(_userId)) return;
+        _busy = true;
+        _error = null;
+        var res = await SessionService.ResumeSessionAsync(_userId, _session.Id);
+        _busy = false;
+        if (res.Succeeded) _session = res.Value;
+        else _error = res.ErrorMessage;
+    }
+
+    private async Task ConfirmEndEarlyAsync()
+    {
+        _showExitConfirm = false;
+        if (_session is null || string.IsNullOrWhiteSpace(_userId)) return;
+
+        _busy = true;
+        _error = null;
+        var res = await SessionService.EndSessionEarlyAsync(_userId, _session.Id);
+        _busy = false;
+
+        if (res.Succeeded)
+        {
+            StopDisplayLoop();
+            _session = null;
+            _completedSummary = res.Value;
+        }
+        else
+        {
+            _error = res.ErrorMessage;
+        }
+    }
+
+    private async Task HandleSessionCompleteAsync(bool notifyUser)
+    {
+        if (_session is null || string.IsNullOrWhiteSpace(_userId) || _completing) return;
+        _completing = true;
+        StopDisplayLoop();
+
+        var completedPhase = _session.Phase;
+        var res = await SessionService.CompleteSessionAsync(_userId, _session.Id);
+        _completing = false;
+
+        if (!res.Succeeded)
+        {
+            _error = res.ErrorMessage;
+            return;
+        }
+
+        _session = null;
+        _completedSummary = res.Value;
+
+        if (notifyUser)
+        {
+            try
+            {
+                if (_prefs.EnableSoundCues)
+                {
+                    await JS.InvokeVoidAsync("focal.playCompletionChime");
+                }
+                if (_prefs.EnableBrowserNotifications)
+                {
+                    var title = completedPhase == SessionPhase.Focus ? "Focus session complete" : "Break complete";
+                    var body = completedPhase == SessionPhase.Focus
+                        ? "Time for a quick reflection and a break."
+                        : "Ready to return to your next focus session.";
+                    await JS.InvokeVoidAsync("focal.showNotification", title, body);
+                }
+            }
+            catch
+            {
+                // Ignore JS interop failures if circuit is reconnecting.
+            }
+        }
+    }
+
+    private async Task RefreshRecommendationAfterReflectionAsync()
+    {
+        if (_completedSummary is null || string.IsNullOrWhiteSpace(_userId)) return;
+        var updated = await RecommendationService.GetRecommendationAsync(_userId);
+        _completedSummary.RecommendedNextBreakPhase = updated.RecommendedBreakPhase;
+        _completedSummary.RecommendedNextBreakMinutes = updated.RecommendedBreakMinutes;
+        _completedSummary.NextFocusSummary = updated.Reason;
+    }
+
+    private async Task StartRecommendedBreakAsync()
+    {
+        if (_completedSummary is null || string.IsNullOrWhiteSpace(_userId)) return;
+        _busy = true;
+        _error = null;
+
+        var res = await SessionService.StartBreakSessionAsync(
+            _userId,
+            _completedSummary.RecommendedNextBreakPhase,
+            _completedSummary.RecommendedNextBreakMinutes);
+
+        _busy = false;
+        if (!res.Succeeded)
+        {
+            _error = res.ErrorMessage;
+            return;
+        }
+
+        _completedSummary = null;
+        _session = res.Value;
+        StartDisplayLoop();
+    }
+
+    private async Task ReturnToStudyFromBreakAsync()
+    {
+        if (_session is not null && !string.IsNullOrWhiteSpace(_userId))
+        {
+            _busy = true;
+            await SessionService.CompleteSessionAsync(_userId, _session.Id);
+            _busy = false;
+        }
+
+        StopDisplayLoop();
+        Navigation.NavigateTo("/");
+    }
+
+    private async Task ToggleFullscreenAsync()
+    {
+        _isFullscreen = await JS.InvokeAsync<bool>("focal.toggleFullscreen");
+    }
+
+    private static string FormatDurationHuman(int seconds)
+    {
+        var mins = seconds / 60;
+        var secs = seconds % 60;
+        return mins > 0 ? $"{mins}m {secs:D2}s" : $"{secs}s";
+    }
+
+    public void Dispose()
+    {
+        StopDisplayLoop();
+    }
+}

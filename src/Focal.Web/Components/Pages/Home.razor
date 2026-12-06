@@ -1,0 +1,240 @@
+@page "/"
+@attribute [Authorize]
+@inject ICurrentUserService CurrentUser
+@inject IUserPreferencesService PreferencesService
+@inject IAdaptiveRecommendationService RecommendationService
+@inject IFocusSessionService SessionService
+@inject ITaskService TaskService
+@inject NavigationManager Navigation
+
+<PageTitle>FOCAL — Find your focus</PageTitle>
+
+@if (_loading)
+{
+    <LoadingState Message="Preparing your focus workspace..." />
+}
+else
+{
+    <ErrorBanner Message="@_error" OnDismiss="() => _error = null" />
+
+    @if (_activeSession is not null)
+    {
+        <div class="banner banner-info" style="margin-bottom: var(--space-6);">
+            <div class="stack-sm" style="gap: 2px;">
+                <strong>
+                    @(_activeSession.Phase == SessionPhase.Focus ? "Focus session in progress" : "Break in progress")
+                    (@(_activeSession.Status == SessionStatus.Paused ? "Paused" : "Active"))
+                </strong>
+                <span class="field-hint">
+                    @FormatMinutesSeconds(_activeSession.RemainingSeconds) remaining
+                    @if (!string.IsNullOrWhiteSpace(_activeSession.ObjectiveText))
+                    {
+                        <span> · @_activeSession.ObjectiveText</span>
+                    }
+                </span>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" @onclick='() => Navigation.NavigateTo("/focus/active")'>
+                Resume Session
+            </button>
+        </div>
+    }
+
+    <section class="focus-hub">
+        <div class="focus-kicker">
+            <span>@(_isOverridden ? "Custom Session" : "Recommended Focus")</span>
+        </div>
+
+        <div class="focus-timer-display" aria-live="polite">
+            @($"{_selectedMinutes:D2}:00")
+        </div>
+
+        <p class="focus-rationale">
+            @if (_isOverridden)
+            {
+                <span>Manual override active. FOCAL recommends @_recommendedMinutes minutes (@_recommendationReason)</span>
+            }
+            else
+            {
+                <span>@_recommendationReason</span>
+            }
+        </p>
+
+        <div class="duration-stepper" role="group" aria-label="Adjust focus duration">
+            <button type="button"
+                    class="btn btn-icon"
+                    @onclick="DecreaseDuration"
+                    disabled="@(_selectedMinutes <= _minMinutes || _starting)"
+                    aria-label="Decrease duration by 5 minutes">
+                &minus;
+            </button>
+            <span class="duration-stepper-value">@_selectedMinutes min</span>
+            <button type="button"
+                    class="btn btn-icon"
+                    @onclick="IncreaseDuration"
+                    disabled="@(_selectedMinutes >= _maxMinutes || _starting)"
+                    aria-label="Increase duration by 5 minutes">
+                +
+            </button>
+        </div>
+
+        @if (_isOverridden)
+        {
+            <div style="margin-top: -1rem; margin-bottom: var(--space-5);">
+                <button type="button" class="btn btn-ghost btn-sm" @onclick="ResetToRecommended">
+                    Reset to @_recommendedMinutes min
+                </button>
+            </div>
+        }
+
+        <div class="focus-task-picker stack-md">
+            @if (_openTasks.Count > 0)
+            {
+                <div class="field">
+                    <label class="field-label" for="focus-task-select">
+                        Link a study task <span class="field-hint">(optional)</span>
+                    </label>
+                    <select id="focus-task-select" class="select" @bind="_selectedTaskId">
+                        <option value="">Free focus (no linked task)</option>
+                        @foreach (var task in _openTasks)
+                        {
+                            <option value="@task.Id">@task.Title@(string.IsNullOrWhiteSpace(task.SubjectName) ? "" : $" ({task.SubjectName})")</option>
+                        }
+                    </select>
+                </div>
+            }
+
+            @if (_selectedTaskId is null)
+            {
+                <div class="field">
+                    <label class="field-label" for="focus-objective">
+                        Study objective <span class="field-hint">(optional)</span>
+                    </label>
+                    <input id="focus-objective"
+                           type="text"
+                           class="input"
+                           @bind="_objective"
+                           placeholder="What are you focusing on right now?"
+                           maxlength="140" />
+                </div>
+            }
+        </div>
+
+        <button type="button"
+                class="btn btn-primary btn-lg"
+                @onclick="StartSessionAsync"
+                disabled="@(_starting || _activeSession is not null)">
+            @(_starting ? "Starting..." : "Start Focus Session")
+        </button>
+
+        <div class="focus-meta-row">
+            <div class="focus-meta-item">
+                <div class="focus-meta-label">Next Break</div>
+                <div class="focus-meta-value">
+                    @(_recommendedBreakPhase == SessionPhase.LongBreak ? $"Long · {_recommendedBreakMinutes} min" : $"Short · {_recommendedBreakMinutes} min")
+                </div>
+            </div>
+            <div class="focus-meta-item">
+                <div class="focus-meta-label">Bounds</div>
+                <div class="focus-meta-value">@_minMinutes–@_maxMinutes min</div>
+            </div>
+            <div class="focus-meta-item">
+                <div class="focus-meta-label">Adaptation</div>
+                <div class="focus-meta-value">@(_adaptationEnabled ? _sensitivity.ToString() : "Paused")</div>
+            </div>
+        </div>
+    </section>
+}
+
+@code {
+    private bool _loading = true;
+    private bool _starting;
+    private string? _userId;
+    private string? _error;
+
+    private int _minMinutes = 15;
+    private int _maxMinutes = 60;
+    private int _recommendedMinutes = 25;
+    private int _selectedMinutes = 25;
+    private int _recommendedBreakMinutes = 5;
+    private SessionPhase _recommendedBreakPhase = SessionPhase.ShortBreak;
+    private string _recommendationReason = "Starting with your baseline focus rhythm.";
+    private bool _adaptationEnabled = true;
+    private AdaptationSensitivity _sensitivity = AdaptationSensitivity.Balanced;
+
+    private ActiveSessionDto? _activeSession;
+    private IReadOnlyList<StudyTaskDto> _openTasks = Array.Empty<StudyTaskDto>();
+    private int? _selectedTaskId;
+    private string _objective = string.Empty;
+
+    private bool _isOverridden => _selectedMinutes != _recommendedMinutes;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _userId = await CurrentUser.GetUserIdAsync();
+        if (string.IsNullOrWhiteSpace(_userId))
+        {
+            _loading = false;
+            return;
+        }
+
+        var prefsRes = await PreferencesService.GetPreferencesAsync(_userId);
+        if (prefsRes.Succeeded && prefsRes.Value is not null)
+        {
+            var p = prefsRes.Value;
+            if (!p.HasCompletedOnboarding)
+            {
+                Navigation.NavigateTo("/onboarding");
+                return;
+            }
+
+            _minMinutes = p.MinFocusMinutes;
+            _maxMinutes = p.MaxFocusMinutes;
+            _adaptationEnabled = p.AdaptationEnabled;
+            _sensitivity = p.AdaptationSensitivity;
+        }
+
+        var rec = await RecommendationService.GetRecommendationAsync(_userId);
+        _recommendedMinutes = rec.RecommendedFocusMinutes;
+        _selectedMinutes = rec.RecommendedFocusMinutes;
+        _recommendedBreakMinutes = rec.RecommendedBreakMinutes;
+        _recommendedBreakPhase = rec.RecommendedBreakPhase;
+        _recommendationReason = rec.Reason;
+
+        _activeSession = await SessionService.GetActiveSessionAsync(_userId);
+        _openTasks = await TaskService.GetTasksAsync(_userId, isCompleted: false);
+        _loading = false;
+    }
+
+    private void DecreaseDuration() => _selectedMinutes = Math.Max(_minMinutes, _selectedMinutes - 5);
+    private void IncreaseDuration() => _selectedMinutes = Math.Min(_maxMinutes, _selectedMinutes + 5);
+    private void ResetToRecommended() => _selectedMinutes = _recommendedMinutes;
+
+    private async Task StartSessionAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_userId)) return;
+
+        _starting = true;
+        _error = null;
+
+        var res = await SessionService.StartFocusSessionAsync(_userId, new StartFocusSessionRequest
+        {
+            StudyTaskId = _selectedTaskId,
+            ObjectiveText = _selectedTaskId is null ? _objective : null,
+            OverrideDurationMinutes = _isOverridden ? _selectedMinutes : null
+        });
+
+        _starting = false;
+
+        if (!res.Succeeded)
+        {
+            _error = res.ErrorMessage ?? "Could not start focus session.";
+            _activeSession = await SessionService.GetActiveSessionAsync(_userId);
+            return;
+        }
+
+        Navigation.NavigateTo("/focus/active");
+    }
+
+    private static string FormatMinutesSeconds(int totalSeconds)
+        => $"{Math.Max(0, totalSeconds) / 60:D2}:{Math.Max(0, totalSeconds) % 60:D2}";
+}

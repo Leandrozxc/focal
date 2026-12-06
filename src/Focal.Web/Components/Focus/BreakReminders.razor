@@ -1,0 +1,24 @@
+@if (ShowStretch || ShowHydration)
+{
+    <div class="break-cues" aria-label="Break wellness reminders">
+        @if (ShowStretch)
+        {
+            <div class="break-cue-card">
+                <div class="break-cue-title">Stretch</div>
+                <p class="break-cue-text">Roll your shoulders back, relax your jaw, and look 20 feet away for 20 seconds.</p>
+            </div>
+        }
+        @if (ShowHydration)
+        {
+            <div class="break-cue-card">
+                <div class="break-cue-title">Hydrate</div>
+                <p class="break-cue-text">Take a few sips of water and step away from the screen briefly before returning.</p>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public bool ShowStretch { get; set; }
+    [Parameter] public bool ShowHydration { get; set; }
+}
