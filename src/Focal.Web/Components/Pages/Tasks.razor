@@ -1,0 +1,463 @@
+@page "/tasks"
+@attribute [Authorize]
+@inject ICurrentUserService CurrentUser
+@inject ITaskService TaskService
+@inject ISubjectService SubjectService
+@inject IFocusSessionService SessionService
+@inject NavigationManager Navigation
+
+<PageTitle>Tasks — FOCAL</PageTitle>
+
+<PageHeader Title="Study Tasks" Subtitle="Keep your immediate study goals lightweight and start focusing in one click.">
+    <Actions>
+        <button type="button" class="btn btn-secondary btn-sm" @onclick="ToggleSubjectsPanel">
+            @(_showSubjects ? "Done" : "Subjects")
+        </button>
+        <button type="button" class="btn btn-primary" @onclick="OpenNewTaskForm">
+            @(_showTaskForm && _editingTaskId is null ? "Close" : "New Task")
+        </button>
+    </Actions>
+</PageHeader>
+
+@if (_loading)
+{
+    <LoadingState Message="Loading study tasks..." />
+}
+else
+{
+    <div class="stack-lg">
+        <ErrorBanner Message="@_error" OnDismiss="() => _error = null" />
+
+        @if (_hasActiveSessionConflict)
+        {
+            <div class="banner banner-info">
+                <span>You already have an active focus session in progress.</span>
+                <button type="button" class="btn btn-primary btn-sm" @onclick='() => Navigation.NavigateTo("/focus/active")'>
+                    Resume Active Session
+                </button>
+            </div>
+        }
+
+        @if (_showSubjects)
+        {
+            <section class="surface stack-md">
+                <div class="section-label" style="margin-bottom: 0;">Subjects</div>
+                <p class="field-hint">Group study tasks and sessions by subject. Removing a subject keeps its existing tasks.</p>
+
+                <div class="row">
+                    <input type="text"
+                           class="input"
+                           @bind="_newSubjectName"
+                           placeholder="e.g., Data Structures, Organic Chemistry"
+                           maxlength="60" />
+                    <button type="button" class="btn btn-primary" @onclick="CreateSubjectAsync" disabled="@_saving">
+                        Add
+                    </button>
+                </div>
+
+                @if (_subjects.Count == 0)
+                {
+                    <span class="field-hint">No subjects added yet.</span>
+                }
+                else
+                {
+                    <div class="row-wrap">
+                        @foreach (var sub in _subjects)
+                        {
+                            <span class="badge" style="padding: 0.3rem 0.65rem;">
+                                <span>@sub.Name</span>
+                                <button type="button"
+                                        style="border:none; background:none; cursor:pointer; color:var(--text-muted); padding:0 0 0 4px;"
+                                        title="Remove @sub.Name"
+                                        aria-label="Remove @sub.Name"
+                                        @onclick="() => DeleteSubjectAsync(sub.Id)">
+                                    &times;
+                                </button>
+                            </span>
+                        }
+                    </div>
+                }
+            </section>
+        }
+
+        @if (_showTaskForm)
+        {
+            <section class="surface stack-md">
+                <div class="section-label" style="margin-bottom: 0;">
+                    @(_editingTaskId.HasValue ? "Edit Study Task" : "Add Study Task")
+                </div>
+
+                <div class="field">
+                    <label class="field-label" for="task-title">Task</label>
+                    <input id="task-title"
+                           type="text"
+                           class="input"
+                           @bind="_formTitle"
+                           placeholder="e.g., Review Chapter 4 lecture notes"
+                           maxlength="140" />
+                </div>
+
+                <div class="form-grid-2">
+                    <div class="field">
+                        <label class="field-label" for="task-subject">Subject <span class="field-hint">(optional)</span></label>
+                        <select id="task-subject" class="select" @bind="_formSubjectId">
+                            <option value="">None</option>
+                            @foreach (var sub in _subjects)
+                            {
+                                <option value="@sub.Id">@sub.Name</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="field">
+                        <label class="field-label" for="task-priority">Priority</label>
+                        <select id="task-priority" class="select" @bind="_formPriority">
+                            <option value="@TaskPriority.Low">Low</option>
+                            <option value="@TaskPriority.Medium">Medium</option>
+                            <option value="@TaskPriority.High">High</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-grid-2">
+                    <div class="field">
+                        <label class="field-label" for="task-due">Deadline <span class="field-hint">(optional)</span></label>
+                        <input id="task-due" type="date" class="input" @bind="_formDueDate" />
+                    </div>
+
+                    <div class="field">
+                        <label class="field-label" for="task-notes">Notes <span class="field-hint">(optional)</span></label>
+                        <input id="task-notes" type="text" class="input" @bind="_formNotes" maxlength="500" placeholder="Chapter pages, problem numbers..." />
+                    </div>
+                </div>
+
+                <div class="row" style="justify-content: flex-end;">
+                    <button type="button" class="btn btn-ghost" @onclick="CloseTaskForm">Cancel</button>
+                    <button type="button" class="btn btn-primary" @onclick="SaveTaskAsync" disabled="@_saving">
+                        @(_saving ? "Saving..." : (_editingTaskId.HasValue ? "Save Changes" : "Add Task"))
+                    </button>
+                </div>
+            </section>
+        }
+
+        <div class="row-between" style="flex-wrap: wrap;">
+            <div class="row-wrap">
+                <div class="segmented" role="tablist" aria-label="Filter tasks by status">
+                    <button type="button" class="segmented-item @(_statusFilter == "open" ? "active" : "")" @onclick='() => SetStatusFilterAsync("open")'>Open</button>
+                    <button type="button" class="segmented-item @(_statusFilter == "completed" ? "active" : "")" @onclick='() => SetStatusFilterAsync("completed")'>Completed</button>
+                    <button type="button" class="segmented-item @(_statusFilter == "all" ? "active" : "")" @onclick='() => SetStatusFilterAsync("all")'>All</button>
+                </div>
+
+                @if (_subjects.Count > 0)
+                {
+                    <select class="select" style="width: auto; min-width: 150px;" value="@_subjectFilter" @onchange="OnSubjectFilterChangedAsync" aria-label="Filter by subject">
+                        <option value="">All subjects</option>
+                        @foreach (var sub in _subjects)
+                        {
+                            <option value="@sub.Id">@sub.Name</option>
+                        }
+                    </select>
+                }
+            </div>
+
+            <span class="field-hint tabular-nums">@_tasks.Count item@(_tasks.Count == 1 ? "" : "s")</span>
+        </div>
+
+        @if (_tasks.Count == 0)
+        {
+            <EmptyState Title="@EmptyTitle"
+                        Description="Add a lightweight study task to pair with your next focus interval, or start a free session from the Focus screen.">
+                <Action>
+                    <button type="button" class="btn btn-secondary" @onclick="OpenNewTaskForm">Create a study task</button>
+                </Action>
+            </EmptyState>
+        }
+        else
+        {
+            <div class="list-group">
+                @foreach (var task in _tasks)
+                {
+                    <div class="list-row">
+                        <div class="row" style="min-width: 0; flex: 1; align-items: flex-start;">
+                            <input type="checkbox"
+                                   style="margin-top: 4px;"
+                                   checked="@task.IsCompleted"
+                                   @onchange="() => ToggleTaskAsync(task)"
+                                   aria-label="Toggle completion for @task.Title" />
+
+                            <div class="stack-sm" style="gap: 4px; min-width: 0;">
+                                <span style="@(task.IsCompleted ? "text-decoration: line-through; color: var(--text-muted);" : "font-weight: 500;")">
+                                    @task.Title
+                                </span>
+
+                                @if (!string.IsNullOrWhiteSpace(task.Notes))
+                                {
+                                    <span class="field-hint">@task.Notes</span>
+                                }
+
+                                <div class="row-wrap">
+                                    @if (!string.IsNullOrWhiteSpace(task.SubjectName))
+                                    {
+                                        <StatusBadge Text="@task.SubjectName" Variant="accent" />
+                                    }
+                                    <StatusBadge Text="@task.Priority.ToString()" Variant="@GetPriorityVariant(task.Priority)" />
+                                    @if (task.DueDateUtc.HasValue)
+                                    {
+                                        var isOverdue = !task.IsCompleted && task.DueDateUtc.Value.Date < DateTime.UtcNow.Date;
+                                        <StatusBadge Text="@($"Due {task.DueDateUtc.Value:MMM d}")" Variant="@(isOverdue ? "danger" : "default")" />
+                                    }
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="row" style="flex-shrink: 0;">
+                            @if (!task.IsCompleted)
+                            {
+                                <button type="button" class="btn btn-secondary btn-sm" @onclick="() => StartFocusFromTaskAsync(task)" disabled="@_saving">
+                                    Focus
+                                </button>
+                            }
+                            <button type="button" class="btn btn-ghost btn-sm" @onclick="() => BeginEdit(task)">
+                                Edit
+                            </button>
+                            <button type="button" class="btn btn-ghost btn-sm" @onclick="() => DeleteTaskAsync(task.Id)">
+                                Delete
+                            </button>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private bool _loading = true;
+    private bool _saving;
+    private bool _showTaskForm;
+    private bool _showSubjects;
+    private bool _hasActiveSessionConflict;
+    private string? _userId;
+    private string? _error;
+
+    private string _statusFilter = "open";
+    private int? _subjectFilter;
+
+    private IReadOnlyList<StudyTaskDto> _tasks = Array.Empty<StudyTaskDto>();
+    private IReadOnlyList<SubjectDto> _subjects = Array.Empty<SubjectDto>();
+
+    // Subject draft
+    private string _newSubjectName = string.Empty;
+
+    // Task form fields
+    private int? _editingTaskId;
+    private string _formTitle = string.Empty;
+    private int? _formSubjectId;
+    private TaskPriority _formPriority = TaskPriority.Medium;
+    private DateTime? _formDueDate;
+    private string _formNotes = string.Empty;
+
+    private string EmptyTitle => _statusFilter switch
+    {
+        "completed" => "No completed tasks yet",
+        "open" => "No open study tasks",
+        _ => "No study tasks yet"
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _userId = await CurrentUser.GetUserIdAsync();
+        await LoadDataAsync();
+        _loading = false;
+    }
+
+    private async Task LoadDataAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_userId)) return;
+
+        bool? completedFilter = _statusFilter switch
+        {
+            "open" => false,
+            "completed" => true,
+            _ => null
+        };
+
+        _subjects = await SubjectService.GetSubjectsAsync(_userId);
+        _tasks = await TaskService.GetTasksAsync(_userId, completedFilter, _subjectFilter);
+    }
+
+    private void ToggleSubjectsPanel() => _showSubjects = !_showSubjects;
+
+    private void OpenNewTaskForm()
+    {
+        if (_showTaskForm && _editingTaskId is null)
+        {
+            CloseTaskForm();
+            return;
+        }
+
+        _editingTaskId = null;
+        _formTitle = string.Empty;
+        _formSubjectId = _subjectFilter;
+        _formPriority = TaskPriority.Medium;
+        _formDueDate = null;
+        _formNotes = string.Empty;
+        _error = null;
+        _showTaskForm = true;
+    }
+
+    private void BeginEdit(StudyTaskDto task)
+    {
+        _editingTaskId = task.Id;
+        _formTitle = task.Title;
+        _formSubjectId = task.SubjectId;
+        _formPriority = task.Priority;
+        _formDueDate = task.DueDateUtc?.Date;
+        _formNotes = task.Notes ?? string.Empty;
+        _error = null;
+        _showTaskForm = true;
+    }
+
+    private void CloseTaskForm()
+    {
+        _showTaskForm = false;
+        _editingTaskId = null;
+    }
+
+    private async Task SaveTaskAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_userId)) return;
+        if (string.IsNullOrWhiteSpace(_formTitle))
+        {
+            _error = "Please enter a title for this study task.";
+            return;
+        }
+
+        _saving = true;
+        _error = null;
+
+        if (_editingTaskId.HasValue)
+        {
+            var res = await TaskService.UpdateTaskAsync(_userId, _editingTaskId.Value, new UpdateTaskRequest
+            {
+                Title = _formTitle,
+                SubjectId = _formSubjectId,
+                Priority = _formPriority,
+                DueDateUtc = _formDueDate.HasValue ? DateTime.SpecifyKind(_formDueDate.Value, DateTimeKind.Utc) : null,
+                Notes = _formNotes
+            });
+
+            if (!res.Succeeded) _error = res.ErrorMessage;
+            else CloseTaskForm();
+        }
+        else
+        {
+            var res = await TaskService.CreateTaskAsync(_userId, new CreateTaskRequest
+            {
+                Title = _formTitle,
+                SubjectId = _formSubjectId,
+                Priority = _formPriority,
+                DueDateUtc = _formDueDate.HasValue ? DateTime.SpecifyKind(_formDueDate.Value, DateTimeKind.Utc) : null,
+                Notes = _formNotes
+            });
+
+            if (!res.Succeeded) _error = res.ErrorMessage;
+            else CloseTaskForm();
+        }
+
+        _saving = false;
+        await LoadDataAsync();
+    }
+
+    private async Task ToggleTaskAsync(StudyTaskDto task)
+    {
+        if (string.IsNullOrWhiteSpace(_userId)) return;
+        var res = await TaskService.ToggleCompletionAsync(_userId, task.Id);
+        if (!res.Succeeded) _error = res.ErrorMessage;
+        await LoadDataAsync();
+    }
+
+    private async Task DeleteTaskAsync(int taskId)
+    {
+        if (string.IsNullOrWhiteSpace(_userId)) return;
+        var res = await TaskService.DeleteTaskAsync(_userId, taskId);
+        if (!res.Succeeded) _error = res.ErrorMessage;
+        await LoadDataAsync();
+    }
+
+    private async Task CreateSubjectAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_userId) || string.IsNullOrWhiteSpace(_newSubjectName)) return;
+        _saving = true;
+        _error = null;
+
+        var res = await SubjectService.CreateSubjectAsync(_userId, new CreateSubjectRequest { Name = _newSubjectName });
+        _saving = false;
+
+        if (!res.Succeeded)
+        {
+            _error = res.ErrorMessage;
+            return;
+        }
+
+        _newSubjectName = string.Empty;
+        await LoadDataAsync();
+    }
+
+    private async Task DeleteSubjectAsync(int subjectId)
+    {
+        if (string.IsNullOrWhiteSpace(_userId)) return;
+        var res = await SubjectService.DeleteSubjectAsync(_userId, subjectId);
+        if (!res.Succeeded) _error = res.ErrorMessage;
+        if (_subjectFilter == subjectId) _subjectFilter = null;
+        await LoadDataAsync();
+    }
+
+    private async Task SetStatusFilterAsync(string filter)
+    {
+        _statusFilter = filter;
+        await LoadDataAsync();
+    }
+
+    private async Task OnSubjectFilterChangedAsync(ChangeEventArgs e)
+    {
+        _subjectFilter = int.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        await LoadDataAsync();
+    }
+
+    private async Task StartFocusFromTaskAsync(StudyTaskDto task)
+    {
+        if (string.IsNullOrWhiteSpace(_userId)) return;
+        _saving = true;
+        _error = null;
+        _hasActiveSessionConflict = false;
+
+        var res = await SessionService.StartFocusSessionAsync(_userId, new StartFocusSessionRequest
+        {
+            StudyTaskId = task.Id
+        });
+
+        _saving = false;
+        if (!res.Succeeded)
+        {
+            if (res.ErrorMessage?.Contains("active session", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                _hasActiveSessionConflict = true;
+            }
+            else
+            {
+                _error = res.ErrorMessage;
+            }
+            return;
+        }
+
+        Navigation.NavigateTo("/focus/active");
+    }
+
+    private static string GetPriorityVariant(TaskPriority priority) => priority switch
+    {
+        TaskPriority.High => "danger",
+        TaskPriority.Medium => "warning",
+        _ => "default"
+    };
+}
