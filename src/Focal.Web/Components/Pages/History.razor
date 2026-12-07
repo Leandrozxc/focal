@@ -1,0 +1,154 @@
+@page "/history"
+@attribute [Authorize]
+@inject ICurrentUserService CurrentUser
+@inject IHistoryService HistoryService
+@inject NavigationManager Navigation
+
+<PageTitle>History — FOCAL</PageTitle>
+
+<PageHeader Title="Study History"
+            Subtitle="A chronological log of your focus sessions, reflections, and how FOCAL adapted your intervals." />
+
+@if (_loading)
+{
+    <LoadingState Message="Loading study history..." />
+}
+else if (_sessions.Count == 0)
+{
+    <EmptyState Title="No study sessions recorded yet"
+                Description="Once you complete or end a focus session, your duration, task, reflection, and adaptive recommendation rationale will appear here.">
+        <Action>
+            <button type="button" class="btn btn-primary" @onclick='() => Navigation.NavigateTo("/")'>
+                Start Focusing
+            </button>
+        </Action>
+    </EmptyState>
+}
+else
+{
+    <div class="stack-lg">
+        <div class="row-between" style="flex-wrap: wrap;">
+            <div class="segmented" role="tablist" aria-label="Filter sessions by outcome">
+                <button type="button" class="segmented-item @(_filter == "all" ? "active" : "")" @onclick='() => _filter = "all"'>All</button>
+                <button type="button" class="segmented-item @(_filter == "completed" ? "active" : "")" @onclick='() => _filter = "completed"'>Completed</button>
+                <button type="button" class="segmented-item @(_filter == "early" ? "active" : "")" @onclick='() => _filter = "early"'>Ended Early</button>
+            </div>
+
+            <span class="field-hint tabular-nums">@FilteredSessions.Count() session@(FilteredSessions.Count() == 1 ? "" : "s")</span>
+        </div>
+
+        @if (!FilteredSessions.Any())
+        {
+            <EmptyState Title="No matching sessions"
+                        Description="Try switching the filter above to view your other study sessions." />
+        }
+        else
+        {
+            <div class="stack-md">
+                @foreach (var session in FilteredSessions)
+                {
+                    <article class="surface stack-md" style="padding: var(--space-5);">
+                        <div class="row-between" style="align-items: flex-start; flex-wrap: wrap;">
+                            <div class="stack-sm" style="gap: 4px;">
+                                <div class="row-wrap">
+                                    <strong style="font-size: var(--text-base);">
+                                        @(!string.IsNullOrWhiteSpace(session.TaskTitle)
+                                            ? session.TaskTitle
+                                            : !string.IsNullOrWhiteSpace(session.ObjectiveText)
+                                                ? session.ObjectiveText
+                                                : "Free Focus Session")
+                                    </strong>
+                                    @if (!string.IsNullOrWhiteSpace(session.SubjectName))
+                                    {
+                                        <StatusBadge Text="@session.SubjectName" Variant="accent" />
+                                    }
+                                </div>
+                                <span class="field-hint tabular-nums">
+                                    @session.StartedAtUtc.ToLocalTime().ToString("MMM d, yyyy · h:mm tt")
+                                </span>
+                            </div>
+
+                            <div class="row-wrap">
+                                <StatusBadge Text="@FormatFocusedSummary(session)" />
+                                <StatusBadge Text="@(session.Status == SessionStatus.Completed ? "Completed" : "Ended Early")"
+                                             Variant="@(session.Status == SessionStatus.Completed ? "success" : "warning")" />
+                            </div>
+                        </div>
+
+                        <div class="surface-subtle stack-sm" style="gap: 6px;">
+                            <div class="row-between" style="flex-wrap: wrap;">
+                                <span class="field-hint">
+                                    Recommended: <strong class="tabular-nums">@session.RecommendedDurationMinutes min</strong>
+                                    @if (session.WasManualOverride)
+                                    {
+                                        <span> · Overridden to <strong class="tabular-nums">@session.PlannedDurationMinutes min</strong></span>
+                                    }
+                                </span>
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(session.RecommendationReason))
+                            {
+                                <p class="field-hint" style="line-height: 1.5;">@session.RecommendationReason</p>
+                            }
+                        </div>
+
+                        @if (session.Reflection is not null)
+                        {
+                            <div class="stack-sm" style="padding-top: var(--space-1);">
+                                <div class="row-wrap">
+                                    <StatusBadge Text="@($"Focus {session.Reflection.FocusRating}/5")" />
+                                    <StatusBadge Text="@($"Difficulty {session.Reflection.DifficultyRating}/5")" />
+                                    <StatusBadge Text="@($"Interruptions: {session.Reflection.InterruptionLevel}")" />
+                                    <StatusBadge Text="@($"Pace: {FormatDurationPref(session.Reflection.DurationPreference)}")" />
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(session.Reflection.Notes))
+                                {
+                                    <p style="font-size: var(--text-sm); color: var(--text-secondary); margin-top: 2px;">
+                                        &ldquo;@session.Reflection.Notes&rdquo;
+                                    </p>
+                                }
+                            </div>
+                        }
+                    </article>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private bool _loading = true;
+    private string _filter = "all";
+    private IReadOnlyList<SessionHistoryItemDto> _sessions = Array.Empty<SessionHistoryItemDto>();
+
+    private IEnumerable<SessionHistoryItemDto> FilteredSessions => _filter switch
+    {
+        "completed" => _sessions.Where(s => s.Status == SessionStatus.Completed),
+        "early" => _sessions.Where(s => s.Status == SessionStatus.EndedEarly),
+        _ => _sessions
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var userId = await CurrentUser.GetUserIdAsync();
+        if (!string.IsNullOrWhiteSpace(userId))
+        {
+            _sessions = await HistoryService.GetHistoryAsync(userId, take: 100);
+        }
+        _loading = false;
+    }
+
+    private static string FormatFocusedSummary(SessionHistoryItemDto session)
+    {
+        var mins = session.ActualFocusedSeconds / 60;
+        var secs = session.ActualFocusedSeconds % 60;
+        var actual = mins > 0 ? $"{mins}m {secs:D2}s" : $"{secs}s";
+        return $"{actual} / {session.PlannedDurationMinutes}m";
+    }
+
+    private static string FormatDurationPref(DurationPreference pref) => pref switch
+    {
+        DurationPreference.Shorter => "Prefer shorter",
+        DurationPreference.Longer => "Prefer longer",
+        _ => "Just right"
+    };
+}
