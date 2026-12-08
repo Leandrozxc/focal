@@ -16,6 +16,15 @@ public sealed class ReflectionRequest
 
     [StringLength(500)]
     public string? Notes { get; set; }
+
+    [StringLength(500)]
+    public string? KeyTakeaways { get; set; }
+
+    [StringLength(500)]
+    public string? DifficultConcepts { get; set; }
+
+    [StringLength(500)]
+    public string? TopicsToRevisit { get; set; }
 }
 
 public sealed class ReflectionDto
@@ -26,6 +35,9 @@ public sealed class ReflectionDto
     public InterruptionLevel InterruptionLevel { get; set; }
     public DurationPreference DurationPreference { get; set; }
     public string? Notes { get; set; }
+    public string? KeyTakeaways { get; set; }
+    public string? DifficultConcepts { get; set; }
+    public string? TopicsToRevisit { get; set; }
     public DateTime CreatedAtUtc { get; set; }
 }
 

@@ -53,6 +53,9 @@ public sealed class ReflectionService : IReflectionService
         reflection.InterruptionLevel = request.InterruptionLevel;
         reflection.DurationPreference = request.DurationPreference;
         reflection.Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
+        reflection.KeyTakeaways = string.IsNullOrWhiteSpace(request.KeyTakeaways) ? null : request.KeyTakeaways.Trim();
+        reflection.DifficultConcepts = string.IsNullOrWhiteSpace(request.DifficultConcepts) ? null : request.DifficultConcepts.Trim();
+        reflection.TopicsToRevisit = string.IsNullOrWhiteSpace(request.TopicsToRevisit) ? null : request.TopicsToRevisit.Trim();
 
         if (session.Reflection is null)
         {
@@ -69,6 +72,9 @@ public sealed class ReflectionService : IReflectionService
             InterruptionLevel = reflection.InterruptionLevel,
             DurationPreference = reflection.DurationPreference,
             Notes = reflection.Notes,
+            KeyTakeaways = reflection.KeyTakeaways,
+            DifficultConcepts = reflection.DifficultConcepts,
+            TopicsToRevisit = reflection.TopicsToRevisit,
             CreatedAtUtc = reflection.CreatedAtUtc
         });
     }

@@ -16,12 +16,20 @@ public sealed class UserPreferencesDto
     public bool AdaptationEnabled { get; set; } = true;
     public AdaptationSensitivity AdaptationSensitivity { get; set; } = AdaptationSensitivity.Balanced;
     public string? StudyScheduleNote { get; set; }
+    public string TimeZoneId { get; set; } = "UTC";
     public ThemeMode ThemeMode { get; set; } = ThemeMode.Dark;
     public bool EnableBrowserNotifications { get; set; }
     public bool EnableSoundCues { get; set; } = true;
     public string CompletionSound { get; set; } = "WarmPiano";
     public bool EnableStretchReminders { get; set; } = true;
     public bool EnableHydrationReminders { get; set; } = true;
+    public string AmbientSpace { get; set; } = "None";
+    public bool EnableAmbientSound { get; set; }
+    public bool EnableAmbientVisuals { get; set; } = true;
+    public bool EnablePreSessionRitual { get; set; }
+    public string PreSessionRitualItems { get; set; } = "Clear workspace\nPut phone out of reach\nReview study objective";
+    public bool EnablePostSessionRitual { get; set; }
+    public string PostSessionRitualItems { get; set; } = "Stretch and rest eyes\nRecord key learning takeaways";
     public bool HasCompletedOnboarding { get; set; }
 }
 
@@ -57,6 +65,9 @@ public sealed class UpdatePreferencesRequest
     [StringLength(160)]
     public string? StudyScheduleNote { get; set; }
 
+    [StringLength(80)]
+    public string? TimeZoneId { get; set; }
+
     public ThemeMode ThemeMode { get; set; } = ThemeMode.Dark;
     public bool EnableBrowserNotifications { get; set; }
     public bool EnableSoundCues { get; set; } = true;
@@ -66,6 +77,21 @@ public sealed class UpdatePreferencesRequest
 
     public bool EnableStretchReminders { get; set; } = true;
     public bool EnableHydrationReminders { get; set; } = true;
+
+    [StringLength(32)]
+    public string AmbientSpace { get; set; } = "None";
+    public bool EnableAmbientSound { get; set; }
+    public bool EnableAmbientVisuals { get; set; } = true;
+
+    public bool EnablePreSessionRitual { get; set; }
+
+    [StringLength(500)]
+    public string PreSessionRitualItems { get; set; } = "Clear workspace\nPut phone out of reach\nReview study objective";
+
+    public bool EnablePostSessionRitual { get; set; }
+
+    [StringLength(500)]
+    public string PostSessionRitualItems { get; set; } = "Stretch and rest eyes\nRecord key learning takeaways";
 }
 
 public sealed record InitialConfigRecommendation(

@@ -13,6 +13,7 @@ public class FocalDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<UserPreferences> UserPreferences => Set<UserPreferences>();
     public DbSet<Subject> Subjects => Set<Subject>();
     public DbSet<StudyTask> StudyTasks => Set<StudyTask>();
+    public DbSet<StudyPlanItem> StudyPlanItems => Set<StudyPlanItem>();
     public DbSet<FocusSession> FocusSessions => Set<FocusSession>();
     public DbSet<SessionReflection> SessionReflections => Set<SessionReflection>();
 

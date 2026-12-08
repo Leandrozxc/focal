@@ -22,6 +22,7 @@ public class UserPreferences
     public AdaptationSensitivity AdaptationSensitivity { get; set; } = AdaptationSensitivity.Balanced;
 
     public string? StudyScheduleNote { get; set; }
+    public string TimeZoneId { get; set; } = "UTC";
     public ThemeMode ThemeMode { get; set; } = ThemeMode.Dark;
 
     public bool EnableBrowserNotifications { get; set; }
@@ -29,6 +30,17 @@ public class UserPreferences
     public string CompletionSound { get; set; } = "WarmPiano";
     public bool EnableStretchReminders { get; set; } = true;
     public bool EnableHydrationReminders { get; set; } = true;
+
+    // Ambient Study Spaces
+    public string AmbientSpace { get; set; } = "None";
+    public bool EnableAmbientSound { get; set; }
+    public bool EnableAmbientVisuals { get; set; } = true;
+
+    // Focus Rituals
+    public bool EnablePreSessionRitual { get; set; }
+    public string PreSessionRitualItems { get; set; } = "Clear workspace\nPut phone out of reach\nReview study objective";
+    public bool EnablePostSessionRitual { get; set; }
+    public string PostSessionRitualItems { get; set; } = "Stretch and rest eyes\nRecord key learning takeaways";
 
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 

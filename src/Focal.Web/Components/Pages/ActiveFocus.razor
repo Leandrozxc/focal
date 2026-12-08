@@ -14,7 +14,7 @@
 
 @if (_loading)
 {
-    <main class="focus-shell-main">
+    <main class="focus-shell-main @AmbientShellClass">
         <LoadingState Message="Restoring your session..." />
     </main>
 }
@@ -38,7 +38,7 @@ else if (_completedSummary is not null)
         </div>
     </div>
 
-    <main class="focus-shell-main">
+    <main class="focus-shell-main @AmbientShellClass">
         <div class="centered-panel stack-lg">
             @if (_completedSummary.Phase == SessionPhase.Focus)
             {
@@ -57,6 +57,27 @@ else if (_completedSummary is not null)
                 <div class="surface-subtle">
                     <p class="field-hint prose-hint">@_completedSummary.NextFocusSummary</p>
                 </div>
+
+                @if (_prefs.EnablePostSessionRitual && _postRitualItems.Count > 0)
+                {
+                    <div class="surface-subtle stack-sm">
+                        <div class="section-label mb-0">Post-Session Ritual</div>
+                        <div class="ritual-list">
+                            @for (var i = 0; i < _postRitualItems.Count; i++)
+                            {
+                                var idx = i;
+                                var isChecked = _postRitualChecked.Contains(idx);
+                                <label class="ritual-item @(isChecked ? "checked" : "")">
+                                    <input type="checkbox"
+                                           class="focal-checkbox"
+                                           checked="@isChecked"
+                                           @onchange="() => TogglePostRitual(idx)" />
+                                    <span>@_postRitualItems[idx]</span>
+                                </label>
+                            }
+                        </div>
+                    </div>
+                }
 
                 @if (!string.IsNullOrWhiteSpace(_userId))
                 {
@@ -91,7 +112,7 @@ else if (_completedSummary is not null)
 }
 else if (_session is null)
 {
-    <main class="focus-shell-main">
+    <main class="focus-shell-main @AmbientShellClass">
         <div class="centered-panel">
             <EmptyState Title="No active focus session"
                         Description="Start a recommended focus session from your Focus workspace to enter distraction-free mode.">
@@ -107,7 +128,26 @@ else if (_session is null)
 else
 {
     <div class="focus-active-topbar">
-        <StatusBadge Text="@PhaseBadgeText" Variant="@PhaseBadgeVariant" />
+        <div class="row-wrap">
+            <StatusBadge Text="@PhaseBadgeText" Variant="@PhaseBadgeVariant" />
+            <select class="select select-auto"
+                    value="@_activeAmbientSpace"
+                    @onchange="OnAmbientSpaceChangedAsync"
+                    aria-label="Ambient study space">
+                <option value="None">Ambience: Off</option>
+                <option value="Library">Library</option>
+                <option value="RainyAfternoon">Rainy Afternoon</option>
+                <option value="CoffeeShop">Coffee Shop</option>
+                <option value="QuietNight">Quiet Night</option>
+                <option value="Forest">Forest</option>
+            </select>
+            @if (_activeAmbientSpace != "None")
+            {
+                <button type="button" class="btn btn-ghost btn-sm" @onclick="ToggleAmbientSoundAsync">
+                    @(_ambientSoundOn ? "Mute Ambience" : "Play Ambience")
+                </button>
+            }
+        </div>
 
         <div class="row">
             <button type="button" class="btn btn-ghost btn-sm" @onclick="ToggleFullscreenAsync">
@@ -128,7 +168,7 @@ else
         </div>
     </div>
 
-    <main class="focus-shell-main">
+    <main class="focus-shell-main @AmbientShellClass">
         <ErrorBanner Message="@_error" OnDismiss="() => _error = null" />
 
         @if (!string.IsNullOrWhiteSpace(_session.ObjectiveText))
@@ -160,7 +200,14 @@ else
             </svg>
             <div class="focus-ring-inner">
                 <div class="focus-ring-time" aria-live="off">@FormattedRemaining</div>
-                <div class="focus-ring-sub">@CurrentProgressPercent% complete</div>
+                @if (_session.Status == SessionStatus.Paused)
+                {
+                    <div class="focus-paused-hint">Paused &middot; Timer frozen</div>
+                }
+                else
+                {
+                    <div class="focus-ring-sub">@CurrentProgressPercent% complete</div>
+                }
             </div>
         </div>
 
@@ -220,7 +267,16 @@ else
     private bool _completing;
     private bool _shortcutsRegistered;
     private bool _soundPlaying;
+    private string _activeAmbientSpace = "None";
+    private bool _ambientSoundOn;
+    private List<string> _postRitualItems = new();
+    private readonly HashSet<int> _postRitualChecked = new();
     private string? _userId;
+
+    private string AmbientShellClass =>
+        _prefs.EnableAmbientVisuals && !string.IsNullOrWhiteSpace(_activeAmbientSpace) && _activeAmbientSpace != "None"
+            ? $"focus-shell ambient-{_activeAmbientSpace.ToLowerInvariant()}"
+            : string.Empty;
     private string? _error;
 
     private UserPreferencesDto _prefs = new();
@@ -316,6 +372,11 @@ else
         if (prefsRes.Succeeded && prefsRes.Value is not null)
         {
             _prefs = prefsRes.Value;
+            _activeAmbientSpace = _prefs.AmbientSpace;
+            _ambientSoundOn = _prefs.EnableAmbientSound && _activeAmbientSpace != "None";
+            _postRitualItems = _prefs.PostSessionRitualItems
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToList();
         }
 
         _session = await SessionService.GetActiveSessionAsync(_userId);
@@ -337,6 +398,11 @@ else
             _shortcutsRegistered = true;
             _dotNetRef = DotNetObjectReference.Create(this);
             await JS.InvokeVoidAsync("focal.registerFocusShortcuts", _dotNetRef);
+
+            if (_session is not null && _session.Status == SessionStatus.Active && _ambientSoundOn && _activeAmbientSpace != "None")
+            {
+                await JS.InvokeAsync<bool>("focal.startAmbientSound", _activeAmbientSpace, 0.35);
+            }
         }
     }
 
@@ -374,6 +440,8 @@ else
         _cts = null;
     }
 
+    private int _ticksSinceResync;
+
     private async Task RunDisplayLoopAsync(CancellationToken token)
     {
         try
@@ -386,6 +454,23 @@ else
                     {
                         await HandleSessionCompleteAsync(notifyUser: true);
                     }
+                    else if (_session is not null && ++_ticksSinceResync >= 15 && !string.IsNullOrWhiteSpace(_userId) && !_busy && !_completing)
+                    {
+                        // Periodically resync with server state so multi-tab actions or circuit reconnects stay authoritative.
+                        _ticksSinceResync = 0;
+                        var latest = await SessionService.GetActiveSessionAsync(_userId);
+                        if (latest is null)
+                        {
+                            var completedRes = await SessionService.CompleteSessionAsync(_userId, _session.Id);
+                            StopDisplayLoop();
+                            _session = null;
+                            if (completedRes.Succeeded) _completedSummary = completedRes.Value;
+                        }
+                        else
+                        {
+                            _session = latest;
+                        }
+                    }
                     StateHasChanged();
                 });
             }
@@ -396,6 +481,39 @@ else
         }
     }
 
+    private void TogglePostRitual(int index)
+    {
+        if (!_postRitualChecked.Add(index)) _postRitualChecked.Remove(index);
+    }
+
+    private async Task OnAmbientSpaceChangedAsync(ChangeEventArgs e)
+    {
+        _activeAmbientSpace = e.Value?.ToString() ?? "None";
+        if (_activeAmbientSpace == "None")
+        {
+            _ambientSoundOn = false;
+            await JS.InvokeVoidAsync("focal.stopAmbientSound");
+        }
+        else if (_ambientSoundOn)
+        {
+            await JS.InvokeAsync<bool>("focal.startAmbientSound", _activeAmbientSpace, 0.35);
+        }
+    }
+
+    private async Task ToggleAmbientSoundAsync()
+    {
+        if (_activeAmbientSpace == "None") return;
+        _ambientSoundOn = !_ambientSoundOn;
+        if (_ambientSoundOn)
+        {
+            await JS.InvokeAsync<bool>("focal.startAmbientSound", _activeAmbientSpace, 0.35);
+        }
+        else
+        {
+            await JS.InvokeVoidAsync("focal.stopAmbientSound");
+        }
+    }
+
     private async Task PauseAsync()
     {
         if (_session is null || string.IsNullOrWhiteSpace(_userId)) return;
@@ -403,7 +521,11 @@ else
         _error = null;
         var res = await SessionService.PauseSessionAsync(_userId, _session.Id);
         _busy = false;
-        if (res.Succeeded) _session = res.Value;
+        if (res.Succeeded)
+        {
+            _session = res.Value;
+            await JS.InvokeVoidAsync("focal.stopAmbientSound");
+        }
         else _error = res.ErrorMessage;
     }
 
@@ -414,7 +536,14 @@ else
         _error = null;
         var res = await SessionService.ResumeSessionAsync(_userId, _session.Id);
         _busy = false;
-        if (res.Succeeded) _session = res.Value;
+        if (res.Succeeded)
+        {
+            _session = res.Value;
+            if (_ambientSoundOn && _activeAmbientSpace != "None")
+            {
+                await JS.InvokeAsync<bool>("focal.startAmbientSound", _activeAmbientSpace, 0.35);
+            }
+        }
         else _error = res.ErrorMessage;
     }
 
@@ -445,6 +574,7 @@ else
         if (_session is null || string.IsNullOrWhiteSpace(_userId) || _completing) return;
         _completing = true;
         StopDisplayLoop();
+        try { await JS.InvokeVoidAsync("focal.stopAmbientSound"); } catch { }
 
         var completedPhase = _session.Phase;
         var res = await SessionService.CompleteSessionAsync(_userId, _session.Id);
@@ -465,7 +595,7 @@ else
             {
                 if (_prefs.EnableSoundCues)
                 {
-                    _soundPlaying = await JS.InvokeAsync<bool>("focal.playCompletionSound", _prefs.CompletionSound);
+                    _soundPlaying = await JS.InvokeAsync<bool>("focal.playCompletionSound", _prefs.CompletionSound, _userId);
                 }
                 if (_prefs.EnableBrowserNotifications)
                 {
@@ -562,6 +692,7 @@ else
             {
                 await JS.InvokeVoidAsync("focal.unregisterFocusShortcuts");
                 await JS.InvokeVoidAsync("focal.stopCompletionSound");
+                await JS.InvokeVoidAsync("focal.stopAmbientSound");
             }
             catch
             {

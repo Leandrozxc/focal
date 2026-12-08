@@ -62,6 +62,9 @@ public sealed class HistoryService : IHistoryService
                     InterruptionLevel = s.Reflection.InterruptionLevel,
                     DurationPreference = s.Reflection.DurationPreference,
                     Notes = s.Reflection.Notes,
+                    KeyTakeaways = s.Reflection.KeyTakeaways,
+                    DifficultConcepts = s.Reflection.DifficultConcepts,
+                    TopicsToRevisit = s.Reflection.TopicsToRevisit,
                     CreatedAtUtc = s.Reflection.CreatedAtUtc
                 }
             })

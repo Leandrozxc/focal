@@ -10,6 +10,7 @@ public interface IUserPreferencesService
     Task<ServiceResult<UserPreferencesDto>> GetPreferencesAsync(string userId, CancellationToken ct = default);
     Task<ServiceResult<UserPreferencesDto>> UpdatePreferencesAsync(string userId, UpdatePreferencesRequest request, CancellationToken ct = default);
     Task<ServiceResult<UserPreferencesDto>> CompleteOnboardingAsync(string userId, UpdatePreferencesRequest? request, bool skipped, CancellationToken ct = default);
+    Task SyncTimeZoneAsync(string userId, string timeZoneId, CancellationToken ct = default);
     InitialConfigRecommendation RecommendInitialConfiguration(string studyPurpose);
 }
 
@@ -131,6 +132,34 @@ public sealed class UserPreferencesService : IUserPreferencesService
         return ServiceResult<UserPreferencesDto>.Ok(MapToDto(prefs, user.HasCompletedOnboarding));
     }
 
+    public async Task SyncTimeZoneAsync(string userId, string timeZoneId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(timeZoneId)) return;
+
+        var trimmed = timeZoneId.Trim();
+        if (trimmed.Length > 80) return;
+
+        try
+        {
+            TimeZoneInfo.FindSystemTimeZoneById(trimmed);
+        }
+        catch
+        {
+            return;
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var prefs = await db.UserPreferences.FirstOrDefaultAsync(p => p.UserId == userId, ct);
+        if (prefs is null || string.Equals(prefs.TimeZoneId, trimmed, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        prefs.TimeZoneId = trimmed;
+        prefs.UpdatedAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+    }
+
     public InitialConfigRecommendation RecommendInitialConfiguration(string studyPurpose) => studyPurpose switch
     {
         "Coding & Problem Solving" => new InitialConfigRecommendation(
@@ -183,12 +212,23 @@ public sealed class UserPreferencesService : IUserPreferencesService
         prefs.AdaptationEnabled = request.AdaptationEnabled;
         prefs.AdaptationSensitivity = request.AdaptationSensitivity;
         prefs.StudyScheduleNote = string.IsNullOrWhiteSpace(request.StudyScheduleNote) ? null : request.StudyScheduleNote.Trim();
+        if (!string.IsNullOrWhiteSpace(request.TimeZoneId))
+        {
+            prefs.TimeZoneId = request.TimeZoneId.Trim();
+        }
         prefs.ThemeMode = request.ThemeMode;
         prefs.EnableBrowserNotifications = request.EnableBrowserNotifications;
         prefs.EnableSoundCues = request.EnableSoundCues;
         prefs.CompletionSound = string.IsNullOrWhiteSpace(request.CompletionSound) ? "WarmPiano" : request.CompletionSound.Trim();
         prefs.EnableStretchReminders = request.EnableStretchReminders;
         prefs.EnableHydrationReminders = request.EnableHydrationReminders;
+        prefs.AmbientSpace = string.IsNullOrWhiteSpace(request.AmbientSpace) ? "None" : request.AmbientSpace.Trim();
+        prefs.EnableAmbientSound = request.EnableAmbientSound;
+        prefs.EnableAmbientVisuals = request.EnableAmbientVisuals;
+        prefs.EnablePreSessionRitual = request.EnablePreSessionRitual;
+        prefs.PreSessionRitualItems = request.PreSessionRitualItems?.Trim() ?? string.Empty;
+        prefs.EnablePostSessionRitual = request.EnablePostSessionRitual;
+        prefs.PostSessionRitualItems = request.PostSessionRitualItems?.Trim() ?? string.Empty;
         prefs.UpdatedAtUtc = DateTime.UtcNow;
     }
 
@@ -205,12 +245,20 @@ public sealed class UserPreferencesService : IUserPreferencesService
         AdaptationEnabled = prefs.AdaptationEnabled,
         AdaptationSensitivity = prefs.AdaptationSensitivity,
         StudyScheduleNote = prefs.StudyScheduleNote,
+        TimeZoneId = prefs.TimeZoneId,
         ThemeMode = prefs.ThemeMode,
         EnableBrowserNotifications = prefs.EnableBrowserNotifications,
         EnableSoundCues = prefs.EnableSoundCues,
         CompletionSound = prefs.CompletionSound,
         EnableStretchReminders = prefs.EnableStretchReminders,
         EnableHydrationReminders = prefs.EnableHydrationReminders,
+        AmbientSpace = prefs.AmbientSpace,
+        EnableAmbientSound = prefs.EnableAmbientSound,
+        EnableAmbientVisuals = prefs.EnableAmbientVisuals,
+        EnablePreSessionRitual = prefs.EnablePreSessionRitual,
+        PreSessionRitualItems = prefs.PreSessionRitualItems,
+        EnablePostSessionRitual = prefs.EnablePostSessionRitual,
+        PostSessionRitualItems = prefs.PostSessionRitualItems,
         HasCompletedOnboarding = hasCompletedOnboarding
     };
 }

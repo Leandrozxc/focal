@@ -1,21 +1,33 @@
+@page "/study"
 @page "/tasks"
 @attribute [Authorize]
 @inject ICurrentUserService CurrentUser
 @inject ITaskService TaskService
 @inject ISubjectService SubjectService
+@inject IStudyPlanService StudyPlanService
 @inject IFocusSessionService SessionService
+@inject IUserPreferencesService PreferencesService
+@inject IUserTimeZoneService TimeZoneService
+@inject TimeProvider Clock
 @inject NavigationManager Navigation
 
-<PageTitle>Tasks — FOCAL</PageTitle>
+<PageTitle>Study — FOCAL</PageTitle>
 
-<PageHeader Title="Study Tasks" Subtitle="Keep your immediate study goals lightweight and start focusing in one click.">
+<PageHeader Title="Study" Subtitle="Organize your study tasks, daily intentions, and scheduled focus blocks.">
     <Actions>
-        <button type="button" class="btn btn-secondary btn-sm" @onclick="ToggleSubjectsPanel">
-            @(_showSubjects ? "Done" : "Subjects")
-        </button>
-        <button type="button" class="btn btn-primary" @onclick="OpenNewTaskForm">
-            @(_showTaskForm && _editingTaskId is null ? "Close" : "New Task")
-        </button>
+        <div class="segmented" role="tablist" aria-label="Study workspace view">
+            <button type="button" class="segmented-item @(_activeTab == "tasks" ? "active" : "")" @onclick='() => _activeTab = "tasks"'>Tasks</button>
+            <button type="button" class="segmented-item @(_activeTab == "plan" ? "active" : "")" @onclick='() => _activeTab = "plan"'>Study Plan</button>
+        </div>
+        @if (_activeTab == "tasks")
+        {
+            <button type="button" class="btn btn-secondary btn-sm" @onclick="ToggleSubjectsPanel">
+                @(_showSubjects ? "Done" : "Subjects")
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" @onclick="OpenDetailedTaskForm">
+                @(_showTaskForm && _editingTaskId is null ? "Close Details" : "Add with Deadline")
+            </button>
+        }
     </Actions>
 </PageHeader>
 
@@ -37,6 +49,150 @@ else
                 </button>
             </div>
         }
+
+        @if (_activeTab == "plan")
+        {
+            <section class="surface stack-md">
+                <div class="section-label mb-0">Plan a Study Activity</div>
+
+                <div class="field">
+                    <label class="field-label" for="plan-title">Study Intention / Activity</label>
+                    <input id="plan-title" type="text" class="input" @bind="_planTitle" placeholder="e.g., Practice dynamic programming problems" maxlength="140" />
+                </div>
+
+                <div class="form-grid-2">
+                    <div class="field">
+                        <label class="field-label" for="plan-date">Date</label>
+                        <input id="plan-date" type="date" class="input" @bind="_planDate" />
+                    </div>
+                    <div class="field">
+                        <label class="field-label" for="plan-time">Time Label <span class="field-hint">(optional)</span></label>
+                        <input id="plan-time" type="text" class="input" @bind="_planTimeLabel" placeholder="e.g., 7:00 PM or Morning" maxlength="30" />
+                    </div>
+                    <div class="field">
+                        <label class="field-label" for="plan-subject">Subject <span class="field-hint">(optional)</span></label>
+                        <select id="plan-subject" class="select" @bind="_planSubjectId">
+                            <option value="">None</option>
+                            @foreach (var sub in _subjects)
+                            {
+                                <option value="@sub.Id">@sub.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label class="field-label" for="plan-mins">Planned Duration (min) <span class="field-hint">(optional)</span></label>
+                        <input id="plan-mins" type="number" class="input tabular-nums" min="5" max="120" @bind="_planMinutes" placeholder="Use adaptive default" />
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label class="field-label" for="plan-note">Intention Note <span class="field-hint">(optional)</span></label>
+                    <input id="plan-note" type="text" class="input" @bind="_planNote" placeholder="What does a successful session look like?" maxlength="300" />
+                </div>
+
+                <div class="row justify-end">
+                    <button type="button" class="btn btn-primary" @onclick="AddPlanItemAsync" disabled="@_saving">
+                        @(_saving ? "Adding..." : "Add to Study Plan")
+                    </button>
+                </div>
+            </section>
+
+            @if (_planItems.Count == 0)
+            {
+                <EmptyState Title="No planned study blocks yet"
+                            Description="Schedule a lightweight daily intention or study block above, then launch Focus directly when you're ready." />
+            }
+            else
+            {
+                <div class="stack-lg">
+                    @foreach (var group in _planItems.GroupBy(p => p.PlannedDate))
+                    {
+                        <section>
+                            <div class="group-heading">@FormatPlanDay(group.Key)</div>
+                            <div class="list-group">
+                                @foreach (var item in group)
+                                {
+                                    <div class="list-row">
+                                        <div class="row flex-1-min align-start">
+                                            <label class="focal-checkbox-wrap">
+                                                <input type="checkbox"
+                                                       class="focal-checkbox"
+                                                       checked="@item.IsCompleted"
+                                                       @onchange="() => TogglePlanItemAsync(item.Id)"
+                                                       aria-label="Toggle completion for @item.Title" />
+                                            </label>
+                                            <div class="stack-sm gap-1 flex-1-min">
+                                                <span class="@(item.IsCompleted ? "task-title-done" : "task-title-open")">@item.Title</span>
+                                                @if (!string.IsNullOrWhiteSpace(item.IntentionNote))
+                                                {
+                                                    <span class="field-hint">@item.IntentionNote</span>
+                                                }
+                                                <div class="row-wrap">
+                                                    @if (!string.IsNullOrWhiteSpace(item.ScheduledTimeLabel))
+                                                    {
+                                                        <StatusBadge Text="@item.ScheduledTimeLabel" />
+                                                    }
+                                                    @if (!string.IsNullOrWhiteSpace(item.SubjectName))
+                                                    {
+                                                        <StatusBadge Text="@item.SubjectName" Variant="accent" />
+                                                    }
+                                                    @if (item.PlannedMinutes.HasValue)
+                                                    {
+                                                        <StatusBadge Text="@($"{item.PlannedMinutes} min")" />
+                                                    }
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="row shrink-0">
+                                            @if (!item.IsCompleted)
+                                            {
+                                                <button type="button" class="btn btn-secondary btn-sm" @onclick="() => StartFocusFromPlanAsync(item)" disabled="@_saving">
+                                                    Focus
+                                                </button>
+                                            }
+                                            <button type="button" class="btn btn-ghost btn-sm" @onclick="() => DeletePlanItemAsync(item.Id)">
+                                                Delete
+                                            </button>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </section>
+                    }
+                </div>
+            }
+        }
+        else
+        {
+        <form class="quick-add-bar" @onsubmit="QuickAddTaskAsync">
+            <input type="text"
+                   class="quick-add-input"
+                   @bind="_quickTitle"
+                   placeholder="Add a study task and press Enter..."
+                   aria-label="New study task title"
+                   maxlength="140" />
+
+            @if (_subjects.Count > 0)
+            {
+                <select class="select select-auto" @bind="_quickSubjectId" aria-label="Task subject">
+                    <option value="">No subject</option>
+                    @foreach (var sub in _subjects)
+                    {
+                        <option value="@sub.Id">@sub.Name</option>
+                    }
+                </select>
+            }
+
+            <select class="select select-auto" @bind="_quickPriority" aria-label="Task priority">
+                <option value="@TaskPriority.Low">Low</option>
+                <option value="@TaskPriority.Medium">Medium</option>
+                <option value="@TaskPriority.High">High</option>
+            </select>
+
+            <button type="submit" class="btn btn-primary btn-sm" disabled="@_saving">
+                Add
+            </button>
+        </form>
 
         @if (_showSubjects)
         {
@@ -84,7 +240,7 @@ else
         {
             <section class="surface stack-md">
                 <div class="section-label mb-0">
-                    @(_editingTaskId.HasValue ? "Edit Study Task" : "Add Study Task")
+                    @(_editingTaskId.HasValue ? "Edit Study Task" : "Add Study Task with Details")
                 </div>
 
                 <div class="field">
@@ -152,16 +308,10 @@ else
                     <button type="button" class="segmented-item @(_statusFilter == "all" ? "active" : "")" @onclick='() => SetStatusFilterAsync("all")'>All</button>
                 </div>
 
-                @if (_subjects.Count > 0)
-                {
-                    <select class="select select-auto" value="@_subjectFilter" @onchange="OnSubjectFilterChangedAsync" aria-label="Filter by subject">
-                        <option value="">All subjects</option>
-                        @foreach (var sub in _subjects)
-                        {
-                            <option value="@sub.Id">@sub.Name</option>
-                        }
-                    </select>
-                }
+                <div class="segmented" role="group" aria-label="Task view layout">
+                    <button type="button" class="segmented-item @(!_groupBySubject ? "active" : "")" @onclick="() => _groupBySubject = false">List</button>
+                    <button type="button" class="segmented-item @(_groupBySubject ? "active" : "")" @onclick="() => _groupBySubject = true">By Subject</button>
+                </div>
             </div>
 
             <span class="field-hint tabular-nums">@_tasks.Count item@(_tasks.Count == 1 ? "" : "s")</span>
@@ -170,69 +320,38 @@ else
         @if (_tasks.Count == 0)
         {
             <EmptyState Title="@EmptyTitle"
-                        Description="Add a lightweight study task to pair with your next focus interval, or start a free session from the Focus screen.">
+                        Description="Type a task in the quick-add bar above to start organizing your study goals, or head straight to Focus.">
                 <Action>
-                    <button type="button" class="btn btn-secondary" @onclick="OpenNewTaskForm">Create a study task</button>
+                    <button type="button" class="btn btn-secondary" @onclick='() => Navigation.NavigateTo("/")'>Return to Focus</button>
                 </Action>
             </EmptyState>
+        }
+        else if (_groupBySubject)
+        {
+            <div class="stack-lg">
+                @foreach (var group in _tasks.GroupBy(t => string.IsNullOrWhiteSpace(t.SubjectName) ? "General" : t.SubjectName!).OrderBy(g => g.Key == "General" ? 1 : 0).ThenBy(g => g.Key))
+                {
+                    <section>
+                        <div class="group-heading">@group.Key (@group.Count())</div>
+                        <div class="list-group">
+                            @foreach (var task in group)
+                            {
+                                @RenderTaskRow(task, showSubjectBadge: false)
+                            }
+                        </div>
+                    </section>
+                }
+            </div>
         }
         else
         {
             <div class="list-group">
                 @foreach (var task in _tasks)
                 {
-                    <div class="list-row">
-                        <div class="row flex-1-min align-start">
-                            <label class="focal-checkbox-wrap">
-                                <input type="checkbox"
-                                       class="focal-checkbox"
-                                       checked="@task.IsCompleted"
-                                       @onchange="() => ToggleTaskAsync(task)"
-                                       aria-label="Toggle completion for @task.Title" />
-                            </label>
-
-                            <div class="stack-sm gap-1 flex-1-min">
-                                <span class="@(task.IsCompleted ? "task-title-done" : "task-title-open")">
-                                    @task.Title
-                                </span>
-
-                                @if (!string.IsNullOrWhiteSpace(task.Notes))
-                                {
-                                    <span class="field-hint">@task.Notes</span>
-                                }
-
-                                <div class="row-wrap">
-                                    @if (!string.IsNullOrWhiteSpace(task.SubjectName))
-                                    {
-                                        <StatusBadge Text="@task.SubjectName" Variant="accent" />
-                                    }
-                                    <StatusBadge Text="@task.Priority.ToString()" Variant="@GetPriorityVariant(task.Priority)" />
-                                    @if (task.DueDateUtc.HasValue)
-                                    {
-                                        var isOverdue = !task.IsCompleted && task.DueDateUtc.Value.Date < DateTime.UtcNow.Date;
-                                        <StatusBadge Text="@($"Due {task.DueDateUtc.Value:MMM d}")" Variant="@(isOverdue ? "danger" : "default")" />
-                                    }
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="row shrink-0">
-                            @if (!task.IsCompleted)
-                            {
-                                <button type="button" class="btn btn-secondary btn-sm" @onclick="() => StartFocusFromTaskAsync(task)" disabled="@_saving">
-                                    Focus
-                                </button>
-                            }
-                            <button type="button" class="btn btn-ghost btn-sm" @onclick="() => BeginEdit(task)">
-                                Edit
-                            </button>
-                            <button type="button" class="btn btn-ghost btn-sm" @onclick="() => RequestDeleteTask(task)">
-                                Delete
-                            </button>
-                        </div>
-                    </div>
+                    @RenderTaskRow(task, showSubjectBadge: true)
                 }
             </div>
+        }
         }
     </div>
 
@@ -256,23 +375,96 @@ else
 }
 
 @code {
+    private RenderFragment RenderTaskRow(StudyTaskDto task, bool showSubjectBadge) => __builder =>
+    {
+        <div class="list-row">
+            <div class="row flex-1-min align-start">
+                <label class="focal-checkbox-wrap">
+                    <input type="checkbox"
+                           class="focal-checkbox"
+                           checked="@task.IsCompleted"
+                           @onchange="() => ToggleTaskAsync(task)"
+                           aria-label="Toggle completion for @task.Title" />
+                </label>
+
+                <div class="stack-sm gap-1 flex-1-min">
+                    <span class="@(task.IsCompleted ? "task-title-done" : "task-title-open")">
+                        @task.Title
+                    </span>
+
+                    @if (!string.IsNullOrWhiteSpace(task.Notes))
+                    {
+                        <span class="field-hint">@task.Notes</span>
+                    }
+
+                    <div class="row-wrap">
+                        @if (showSubjectBadge && !string.IsNullOrWhiteSpace(task.SubjectName))
+                        {
+                            <StatusBadge Text="@task.SubjectName" Variant="accent" />
+                        }
+                        <StatusBadge Text="@task.Priority.ToString()" Variant="@GetPriorityVariant(task.Priority)" />
+                        @if (task.DueDateUtc.HasValue)
+                        {
+                            var todayLocal = TimeZoneService.GetLocalDate(Clock.GetUtcNow().UtcDateTime, _timeZoneId);
+                            var dueDate = DateOnly.FromDateTime(task.DueDateUtc.Value);
+                            var isOverdue = !task.IsCompleted && dueDate < todayLocal;
+                            <StatusBadge Text="@($"Due {task.DueDateUtc.Value:MMM d}")" Variant="@(isOverdue ? "danger" : "default")" />
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="row shrink-0">
+                @if (!task.IsCompleted)
+                {
+                    <button type="button" class="btn btn-secondary btn-sm" @onclick="() => StartFocusFromTaskAsync(task)" disabled="@_saving">
+                        Focus
+                    </button>
+                }
+                <button type="button" class="btn btn-ghost btn-sm" @onclick="() => BeginEdit(task)">
+                    Edit
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm" @onclick="() => RequestDeleteTask(task)">
+                    Delete
+                </button>
+            </div>
+        </div>
+    };
+
     private bool _loading = true;
     private bool _saving;
     private bool _showTaskForm;
     private bool _showSubjects;
+    private bool _groupBySubject = true;
     private bool _hasActiveSessionConflict;
     private string? _userId;
+    private string _timeZoneId = "UTC";
     private string? _error;
     private string? _titleValidationError;
 
     private string _statusFilter = "open";
-    private int? _subjectFilter;
+    private string _activeTab = "tasks";
+    private DateOnly _todayLocal;
 
     private IReadOnlyList<StudyTaskDto> _tasks = Array.Empty<StudyTaskDto>();
     private IReadOnlyList<SubjectDto> _subjects = Array.Empty<SubjectDto>();
+    private IReadOnlyList<StudyPlanItemDto> _planItems = Array.Empty<StudyPlanItemDto>();
+
+    // Study plan form fields
+    private string _planTitle = string.Empty;
+    private DateTime _planDate = DateTime.Today;
+    private string _planTimeLabel = string.Empty;
+    private int? _planSubjectId;
+    private int? _planMinutes;
+    private string _planNote = string.Empty;
 
     private StudyTaskDto? _pendingDeleteTask;
     private SubjectDto? _pendingDeleteSubject;
+
+    // Quick inline add
+    private string _quickTitle = string.Empty;
+    private int? _quickSubjectId;
+    private TaskPriority _quickPriority = TaskPriority.Medium;
 
     private string _newSubjectName = string.Empty;
 
@@ -293,6 +485,16 @@ else
     protected override async Task OnInitializedAsync()
     {
         _userId = await CurrentUser.GetUserIdAsync();
+        if (!string.IsNullOrWhiteSpace(_userId))
+        {
+            var prefsRes = await PreferencesService.GetPreferencesAsync(_userId);
+            if (prefsRes.Succeeded && prefsRes.Value is not null)
+            {
+                _timeZoneId = prefsRes.Value.TimeZoneId;
+            }
+        }
+        _todayLocal = TimeZoneService.GetLocalDate(Clock.GetUtcNow().UtcDateTime, _timeZoneId);
+        _planDate = _todayLocal.ToDateTime(TimeOnly.MinValue);
         await LoadDataAsync();
         _loading = false;
     }
@@ -309,12 +511,121 @@ else
         };
 
         _subjects = await SubjectService.GetSubjectsAsync(_userId);
-        _tasks = await TaskService.GetTasksAsync(_userId, completedFilter, _subjectFilter);
+        _tasks = await TaskService.GetTasksAsync(_userId, completedFilter, null);
+        _planItems = await StudyPlanService.GetPlanItemsAsync(_userId, _todayLocal, _todayLocal.AddDays(14));
+    }
+
+    private async Task AddPlanItemAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_userId) || string.IsNullOrWhiteSpace(_planTitle))
+        {
+            _error = "Enter a study intention or activity title.";
+            return;
+        }
+
+        _saving = true;
+        _error = null;
+        var res = await StudyPlanService.CreatePlanItemAsync(_userId, new CreateStudyPlanItemRequest
+        {
+            Title = _planTitle,
+            PlannedDate = DateOnly.FromDateTime(_planDate),
+            ScheduledTimeLabel = _planTimeLabel,
+            SubjectId = _planSubjectId,
+            PlannedMinutes = _planMinutes,
+            IntentionNote = _planNote
+        });
+        _saving = false;
+
+        if (!res.Succeeded)
+        {
+            _error = res.ErrorMessage;
+            return;
+        }
+
+        _planTitle = string.Empty;
+        _planTimeLabel = string.Empty;
+        _planMinutes = null;
+        _planNote = string.Empty;
+        await LoadDataAsync();
+    }
+
+    private async Task TogglePlanItemAsync(int id)
+    {
+        if (string.IsNullOrWhiteSpace(_userId)) return;
+        await StudyPlanService.ToggleCompletedAsync(_userId, id);
+        await LoadDataAsync();
+    }
+
+    private async Task DeletePlanItemAsync(int id)
+    {
+        if (string.IsNullOrWhiteSpace(_userId)) return;
+        await StudyPlanService.DeletePlanItemAsync(_userId, id);
+        await LoadDataAsync();
+    }
+
+    private async Task StartFocusFromPlanAsync(StudyPlanItemDto plan)
+    {
+        if (string.IsNullOrWhiteSpace(_userId)) return;
+        _saving = true;
+        _error = null;
+        _hasActiveSessionConflict = false;
+
+        var res = await SessionService.StartFocusSessionAsync(_userId, new StartFocusSessionRequest
+        {
+            StudyTaskId = plan.StudyTaskId,
+            SubjectId = plan.SubjectId,
+            ObjectiveText = plan.Title,
+            OverrideDurationMinutes = plan.PlannedMinutes
+        });
+
+        _saving = false;
+        if (!res.Succeeded)
+        {
+            if (res.ErrorMessage?.Contains("active session", StringComparison.OrdinalIgnoreCase) == true)
+                _hasActiveSessionConflict = true;
+            else
+                _error = res.ErrorMessage;
+            return;
+        }
+
+        Navigation.NavigateTo("/focus/active");
+    }
+
+    private string FormatPlanDay(DateOnly date)
+    {
+        if (date == _todayLocal) return "Today";
+        if (date == _todayLocal.AddDays(1)) return "Tomorrow";
+        return date.ToString("dddd, MMM d");
+    }
+
+    private async Task QuickAddTaskAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_userId) || string.IsNullOrWhiteSpace(_quickTitle)) return;
+
+        _saving = true;
+        _error = null;
+
+        var res = await TaskService.CreateTaskAsync(_userId, new CreateTaskRequest
+        {
+            Title = _quickTitle,
+            SubjectId = _quickSubjectId,
+            Priority = _quickPriority
+        });
+
+        _saving = false;
+        if (!res.Succeeded)
+        {
+            _error = res.ErrorMessage;
+            return;
+        }
+
+        _quickTitle = string.Empty;
+        await LoadDataAsync();
     }
 
     private void ToggleSubjectsPanel() => _showSubjects = !_showSubjects;
 
-    private void OpenNewTaskForm()
+    private void OpenDetailedTaskForm()
     {
         if (_showTaskForm && _editingTaskId is null)
         {
@@ -324,7 +635,7 @@ else
 
         _editingTaskId = null;
         _formTitle = string.Empty;
-        _formSubjectId = _subjectFilter;
+        _formSubjectId = _quickSubjectId;
         _formPriority = TaskPriority.Medium;
         _formDueDate = null;
         _formNotes = string.Empty;
@@ -449,19 +760,12 @@ else
 
         var res = await SubjectService.DeleteSubjectAsync(_userId, target.Id);
         if (!res.Succeeded) _error = res.ErrorMessage;
-        if (_subjectFilter == target.Id) _subjectFilter = null;
         await LoadDataAsync();
     }
 
     private async Task SetStatusFilterAsync(string filter)
     {
         _statusFilter = filter;
-        await LoadDataAsync();
-    }
-
-    private async Task OnSubjectFilterChangedAsync(ChangeEventArgs e)
-    {
-        _subjectFilter = int.TryParse(e.Value?.ToString(), out var id) ? id : null;
         await LoadDataAsync();
     }
 

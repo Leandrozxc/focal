@@ -2,12 +2,15 @@
 @attribute [Authorize]
 @inject ICurrentUserService CurrentUser
 @inject IHistoryService HistoryService
+@inject IUserPreferencesService PreferencesService
+@inject IUserTimeZoneService TimeZoneService
+@inject TimeProvider Clock
 @inject NavigationManager Navigation
 
 <PageTitle>History — FOCAL</PageTitle>
 
 <PageHeader Title="Study History"
-            Subtitle="A chronological log of your focus sessions, reflections, and how FOCAL adapted your intervals." />
+            Subtitle="A chronological record of your focus intervals, reflections, and how FOCAL adapted your rhythm." />
 
 @if (_loading)
 {
@@ -16,7 +19,7 @@
 else if (_sessions.Count == 0)
 {
     <EmptyState Title="No study sessions recorded yet"
-                Description="Once you complete or end a focus session, your duration, task, reflection, and adaptive recommendation rationale will appear here.">
+                Description="Once you complete or end a focus session, your duration, task, reflection, and adaptive rationale will appear here.">
         <Action>
             <button type="button" class="btn btn-primary" @onclick='() => Navigation.NavigateTo("/")'>
                 Return to Focus
@@ -44,71 +47,93 @@ else
         }
         else
         {
-            <div class="stack-md">
-                @foreach (var session in FilteredSessions)
+            <div class="stack-lg">
+                @foreach (var dayGroup in GroupedByLocalDate)
                 {
-                    <article class="surface surface-compact stack-md">
-                        <div class="row-between row-wrap align-start">
-                            <div class="stack-sm gap-1">
-                                <div class="row-wrap">
-                                    <strong>
-                                        @(!string.IsNullOrWhiteSpace(session.TaskTitle)
-                                            ? session.TaskTitle
-                                            : !string.IsNullOrWhiteSpace(session.ObjectiveText)
-                                                ? session.ObjectiveText
-                                                : "Free Focus Session")
-                                    </strong>
-                                    @if (!string.IsNullOrWhiteSpace(session.SubjectName))
-                                    {
-                                        <StatusBadge Text="@session.SubjectName" Variant="accent" />
-                                    }
-                                </div>
-                                <span class="field-hint tabular-nums">
-                                    @session.StartedAtUtc.ToLocalTime().ToString("MMM d, yyyy · h:mm tt")
-                                </span>
-                            </div>
+                    <section class="stack-md">
+                        <div class="group-heading">@FormatDayHeading(dayGroup.Key)</div>
 
-                            <div class="row-wrap">
-                                <StatusBadge Text="@FormatFocusedSummary(session)" />
-                                <StatusBadge Text="@(session.Status == SessionStatus.Completed ? "Completed" : "Ended Early")"
-                                             Variant="@(session.Status == SessionStatus.Completed ? "success" : "warning")" />
-                            </div>
-                        </div>
-
-                        <div class="surface-subtle stack-sm gap-1">
-                            <div class="row-between row-wrap">
-                                <span class="field-hint">
-                                    Recommended: <strong class="tabular-nums">@session.RecommendedDurationMinutes min</strong>
-                                    @if (session.WasManualOverride)
-                                    {
-                                        <span> &middot; Overridden to <strong class="tabular-nums">@session.PlannedDurationMinutes min</strong></span>
-                                    }
-                                </span>
-                            </div>
-                            @if (!string.IsNullOrWhiteSpace(session.RecommendationReason))
-                            {
-                                <p class="field-hint prose-hint">@session.RecommendationReason</p>
-                            }
-                        </div>
-
-                        @if (session.Reflection is not null)
+                        @foreach (var session in dayGroup)
                         {
-                            <div class="stack-sm pt-2">
-                                <div class="row-wrap">
-                                    <StatusBadge Text="@($"Focus {session.Reflection.FocusRating}/5")" />
-                                    <StatusBadge Text="@($"Difficulty {session.Reflection.DifficultyRating}/5")" />
-                                    <StatusBadge Text="@($"Interruptions: {session.Reflection.InterruptionLevel}")" />
-                                    <StatusBadge Text="@($"Pace: {FormatDurationPref(session.Reflection.DurationPreference)}")" />
+                            var localStart = TimeZoneService.ConvertFromUtc(session.StartedAtUtc, _timeZoneId);
+                            <article class="surface surface-compact stack-md">
+                                <div class="row-between row-wrap align-start">
+                                    <div class="stack-sm gap-1">
+                                        <div class="row-wrap">
+                                            <strong>
+                                                @(!string.IsNullOrWhiteSpace(session.TaskTitle)
+                                                    ? session.TaskTitle
+                                                    : !string.IsNullOrWhiteSpace(session.ObjectiveText)
+                                                        ? session.ObjectiveText
+                                                        : "Free Focus Session")
+                                            </strong>
+                                            @if (!string.IsNullOrWhiteSpace(session.SubjectName))
+                                            {
+                                                <StatusBadge Text="@session.SubjectName" Variant="accent" />
+                                            }
+                                        </div>
+                                        <span class="field-hint tabular-nums">@localStart.ToString("h:mm tt")</span>
+                                    </div>
+
+                                    <div class="row-wrap">
+                                        <StatusBadge Text="@FormatFocusedSummary(session)" />
+                                        <StatusBadge Text="@(session.Status == SessionStatus.Completed ? "Completed" : "Ended Early")"
+                                                     Variant="@(session.Status == SessionStatus.Completed ? "success" : "warning")" />
+                                    </div>
                                 </div>
-                                @if (!string.IsNullOrWhiteSpace(session.Reflection.Notes))
+
+                                <div class="rationale-callout stack-sm gap-1">
+                                    <span class="field-hint">
+                                        Recommended <strong class="tabular-nums">@session.RecommendedDurationMinutes min</strong>
+                                        @if (session.WasManualOverride)
+                                        {
+                                            <span> &middot; Overridden to <strong class="tabular-nums">@session.PlannedDurationMinutes min</strong></span>
+                                        }
+                                    </span>
+                                    @if (!string.IsNullOrWhiteSpace(session.RecommendationReason))
+                                    {
+                                        <span>@session.RecommendationReason</span>
+                                    }
+                                </div>
+
+                                @if (session.Reflection is not null)
                                 {
-                                    <p class="reflection-quote">
-                                        &ldquo;@session.Reflection.Notes&rdquo;
-                                    </p>
+                                    <div class="stack-sm pt-2">
+                                        <div class="row-wrap">
+                                            <StatusBadge Text="@($"Focus {session.Reflection.FocusRating}/5")" />
+                                            <StatusBadge Text="@($"Difficulty {session.Reflection.DifficultyRating}/5")" />
+                                            <StatusBadge Text="@($"Interruptions: {session.Reflection.InterruptionLevel}")" />
+                                            <StatusBadge Text="@($"Pace: {FormatDurationPref(session.Reflection.DurationPreference)}")" />
+                                        </div>
+                                        @if (!string.IsNullOrWhiteSpace(session.Reflection.Notes))
+                                        {
+                                            <p class="reflection-quote">&ldquo;@session.Reflection.Notes&rdquo;</p>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(session.Reflection.KeyTakeaways)
+                                            || !string.IsNullOrWhiteSpace(session.Reflection.DifficultConcepts)
+                                            || !string.IsNullOrWhiteSpace(session.Reflection.TopicsToRevisit))
+                                        {
+                                            <div class="surface-subtle stack-sm mt-2">
+                                                <div class="section-label mb-0">Session Journal</div>
+                                                @if (!string.IsNullOrWhiteSpace(session.Reflection.KeyTakeaways))
+                                                {
+                                                    <p class="field-hint prose-hint"><strong>Takeaways:</strong> @session.Reflection.KeyTakeaways</p>
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(session.Reflection.DifficultConcepts))
+                                                {
+                                                    <p class="field-hint prose-hint"><strong>Difficult concepts:</strong> @session.Reflection.DifficultConcepts</p>
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(session.Reflection.TopicsToRevisit))
+                                                {
+                                                    <p class="field-hint prose-hint"><strong>Revisit:</strong> @session.Reflection.TopicsToRevisit</p>
+                                                }
+                                            </div>
+                                        }
+                                    </div>
                                 }
-                            </div>
+                            </article>
                         }
-                    </article>
+                    </section>
                 }
             </div>
         }
@@ -118,6 +143,8 @@ else
 @code {
     private bool _loading = true;
     private string _filter = "all";
+    private string _timeZoneId = "UTC";
+    private DateOnly _todayLocal;
     private IReadOnlyList<SessionHistoryItemDto> _sessions = Array.Empty<SessionHistoryItemDto>();
 
     private IEnumerable<SessionHistoryItemDto> FilteredSessions => _filter switch
@@ -127,14 +154,31 @@ else
         _ => _sessions
     };
 
+    private IEnumerable<IGrouping<DateOnly, SessionHistoryItemDto>> GroupedByLocalDate =>
+        FilteredSessions.GroupBy(s => DateOnly.FromDateTime(TimeZoneService.ConvertFromUtc(s.StartedAtUtc, _timeZoneId)));
+
     protected override async Task OnInitializedAsync()
     {
         var userId = await CurrentUser.GetUserIdAsync();
         if (!string.IsNullOrWhiteSpace(userId))
         {
+            var prefsRes = await PreferencesService.GetPreferencesAsync(userId);
+            if (prefsRes.Succeeded && prefsRes.Value is not null)
+            {
+                _timeZoneId = prefsRes.Value.TimeZoneId;
+            }
             _sessions = await HistoryService.GetHistoryAsync(userId, take: 100);
         }
+
+        _todayLocal = TimeZoneService.GetLocalDate(Clock.GetUtcNow().UtcDateTime, _timeZoneId);
         _loading = false;
+    }
+
+    private string FormatDayHeading(DateOnly day)
+    {
+        if (day == _todayLocal) return "Today";
+        if (day == _todayLocal.AddDays(-1)) return "Yesterday";
+        return day.ToString("dddd, MMM d, yyyy");
     }
 
     private static string FormatFocusedSummary(SessionHistoryItemDto session)

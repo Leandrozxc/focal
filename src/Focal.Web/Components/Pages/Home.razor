@@ -5,17 +5,67 @@
 @inject IAdaptiveRecommendationService RecommendationService
 @inject IFocusSessionService SessionService
 @inject ITaskService TaskService
+@inject IStudyPlanService StudyPlanService
+@inject IUserTimeZoneService TimeZoneService
+@inject TimeProvider Clock
 @inject NavigationManager Navigation
+@inject IJSRuntime JS
 
 <PageTitle>FOCAL — Find your focus</PageTitle>
 
 @if (_loading)
 {
-    <LoadingState Message="Preparing your focus workspace..." />
+    <LoadingState Message="Preparing your study space..." />
+}
+else if (_showPreRitual)
+{
+    <section class="surface centered-panel stack-lg" style="margin: var(--space-8) auto;">
+        <div class="stack-sm">
+            <StatusBadge Text="Pre-Session Ritual" Variant="accent" />
+            <h2 class="mt-2">Settle into focus</h2>
+            <p class="field-hint">A quick check before starting your @_selectedMinutes-minute session.</p>
+        </div>
+
+        <div class="ritual-list">
+            @for (var i = 0; i < _preRitualItems.Count; i++)
+            {
+                var idx = i;
+                var isChecked = _preRitualChecked.Contains(idx);
+                <label class="ritual-item @(isChecked ? "checked" : "")">
+                    <input type="checkbox"
+                           class="focal-checkbox"
+                           checked="@isChecked"
+                           @onchange="() => TogglePreRitual(idx)" />
+                    <span>@_preRitualItems[idx]</span>
+                </label>
+            }
+        </div>
+
+        <div class="row-between">
+            <button type="button" class="btn btn-ghost" @onclick="() => _showPreRitual = false">Back</button>
+            <div class="row">
+                <button type="button" class="btn btn-secondary" @onclick="ProceedFromRitualAsync" disabled="@_starting">Skip</button>
+                <button type="button" class="btn btn-primary" @onclick="ProceedFromRitualAsync" disabled="@_starting">
+                    @(_starting ? "Starting..." : "Begin Focus")
+                </button>
+            </div>
+        </div>
+    </section>
 }
 else
 {
     <ErrorBanner Message="@_error" OnDismiss="() => _error = null" />
+
+    <header class="home-greeting">
+        <div>
+            <h1>@GreetingText</h1>
+            <p class="page-header-subtitle">@_studyPurpose · @_localDateLabel</p>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(_scheduleNote))
+        {
+            <span class="badge">@_scheduleNote</span>
+        }
+    </header>
 
     @if (_activeSession is not null)
     {
@@ -29,7 +79,7 @@ else
                     @FormatMinutesSeconds(_activeSession.RemainingSeconds) remaining
                     @if (!string.IsNullOrWhiteSpace(_activeSession.ObjectiveText))
                     {
-                        <span> · @_activeSession.ObjectiveText</span>
+                        <span> &middot; @_activeSession.ObjectiveText</span>
                     }
                 </span>
             </div>
@@ -39,49 +89,55 @@ else
         </div>
     }
 
-    <section class="focus-hub">
+    <section class="surface focus-hub">
         <div class="focus-kicker">
-            <span>@(_isOverridden ? "Custom Session" : "Recommended Focus")</span>
+            <span>@(_isOverridden ? "Custom Interval" : "Rule-Based Focus Coach")</span>
         </div>
 
         <div class="focus-timer-display" aria-live="polite">
             @($"{_selectedMinutes:D2}:00")
         </div>
 
-        <p class="focus-rationale">
+        <div class="focus-task-picker">
+            <div class="rationale-callout stack-sm gap-1">
+                <span class="field-hint">
+                    @(_isOverridden
+                        ? $"Coach suggested {_recommendedMinutes} min — manual override active"
+                        : "Why this duration (rule-based from your recent sessions)")
+                </span>
+                <span>@_recommendationReason</span>
+            </div>
+        </div>
+
+        <div class="row-wrap" style="justify-content: center; margin-bottom: var(--space-5);">
             @if (_isOverridden)
             {
-                <span>Manual override active. FOCAL recommends @_recommendedMinutes minutes (@_recommendationReason)</span>
+                <button type="button" class="btn btn-secondary btn-sm" @onclick="AcceptRecommendation">
+                    Accept @_recommendedMinutes min
+                </button>
             }
-            else
-            {
-                <span>@_recommendationReason</span>
-            }
-        </p>
-
-        <div class="duration-stepper" role="group" aria-label="Adjust focus duration">
-            <button type="button"
-                    class="btn btn-icon"
-                    @onclick="DecreaseDuration"
-                    disabled="@(_selectedMinutes <= _minMinutes || _starting)"
-                    aria-label="Decrease duration by 5 minutes">
-                &minus;
-            </button>
-            <span class="duration-stepper-value">@_selectedMinutes min</span>
-            <button type="button"
-                    class="btn btn-icon"
-                    @onclick="IncreaseDuration"
-                    disabled="@(_selectedMinutes >= _maxMinutes || _starting)"
-                    aria-label="Increase duration by 5 minutes">
-                +
+            <button type="button" class="btn btn-ghost btn-sm" @onclick="() => _showAdjuster = !_showAdjuster">
+                @(_showAdjuster ? "Hide Duration Adjuster" : "Adjust Duration")
             </button>
         </div>
 
-        @if (_isOverridden)
+        @if (_showAdjuster || _isOverridden)
         {
-            <div class="reset-override-wrap">
-                <button type="button" class="btn btn-ghost btn-sm" @onclick="ResetToRecommended">
-                    Reset to @_recommendedMinutes min
+            <div class="duration-stepper" role="group" aria-label="Adjust focus duration">
+                <button type="button"
+                        class="btn btn-icon"
+                        @onclick="DecreaseDuration"
+                        disabled="@(_selectedMinutes <= _minMinutes || _starting)"
+                        aria-label="Decrease duration by 5 minutes">
+                    &minus;
+                </button>
+                <span class="duration-stepper-value">@_selectedMinutes min</span>
+                <button type="button"
+                        class="btn btn-icon"
+                        @onclick="IncreaseDuration"
+                        disabled="@(_selectedMinutes >= _maxMinutes || _starting)"
+                        aria-label="Increase duration by 5 minutes">
+                    +
                 </button>
             </div>
         }
@@ -91,7 +147,7 @@ else
             {
                 <div class="field">
                     <label class="field-label" for="focus-task-select">
-                        Link a study task <span class="field-hint">(optional)</span>
+                        Study task <span class="field-hint">(optional)</span>
                     </label>
                     <select id="focus-task-select" class="select" @bind="_selectedTaskId">
                         <option value="">Free focus (no linked task)</option>
@@ -121,7 +177,7 @@ else
 
         <button type="button"
                 class="btn btn-primary btn-lg"
-                @onclick="StartSessionAsync"
+                @onclick="HandleStartClickAsync"
                 disabled="@(_starting || _activeSession is not null)">
             @(_starting ? "Starting..." : "Start Focus Session")
         </button>
@@ -134,22 +190,126 @@ else
                 </div>
             </div>
             <div class="focus-meta-item">
-                <div class="focus-meta-label">Bounds</div>
+                <div class="focus-meta-label">Comfort Range</div>
                 <div class="focus-meta-value">@_minMinutes–@_maxMinutes min</div>
             </div>
             <div class="focus-meta-item">
-                <div class="focus-meta-label">Adaptation</div>
-                <div class="focus-meta-value">@(_adaptationEnabled ? _sensitivity.ToString() : "Paused")</div>
+                <div class="focus-meta-label">Ambient Space</div>
+                <div class="focus-meta-value">@FormatAmbientLabel(_ambientSpace)</div>
             </div>
         </div>
+    </section>
+
+    @if (_todayPlan.Count > 0)
+    {
+        <section class="home-up-next stack-md">
+            <div class="row-between">
+                <div class="group-heading mb-0">Today's Study Plan</div>
+                <a href="/study" class="btn btn-ghost btn-sm">Open Study Plan</a>
+            </div>
+            <div class="list-group">
+                @foreach (var plan in _todayPlan.Where(p => !p.IsCompleted).Take(3))
+                {
+                    <div class="list-row">
+                        <div class="stack-sm gap-1 flex-1-min">
+                            <span class="task-title-open">@plan.Title</span>
+                            <div class="row-wrap">
+                                @if (!string.IsNullOrWhiteSpace(plan.ScheduledTimeLabel))
+                                {
+                                    <StatusBadge Text="@plan.ScheduledTimeLabel" />
+                                }
+                                @if (!string.IsNullOrWhiteSpace(plan.SubjectName))
+                                {
+                                    <StatusBadge Text="@plan.SubjectName" Variant="accent" />
+                                }
+                                @if (plan.PlannedMinutes.HasValue)
+                                {
+                                    <StatusBadge Text="@($"{plan.PlannedMinutes} min")" />
+                                }
+                            </div>
+                        </div>
+                        <button type="button"
+                                class="btn btn-secondary btn-sm shrink-0"
+                                disabled="@(_starting || _activeSession is not null)"
+                                @onclick="() => StartSessionForPlanAsync(plan)">
+                            Focus
+                        </button>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+
+    <section class="home-up-next stack-md">
+        <div class="row-between">
+            <div class="group-heading mb-0">Up Next</div>
+            <a href="/study" class="btn btn-ghost btn-sm">View all tasks</a>
+        </div>
+
+        @if (_openTasks.Count == 0)
+        {
+            <div class="surface-subtle row-between row-wrap">
+                <span class="field-hint">No open study tasks yet. Add a goal to link with your next focus interval.</span>
+                <a href="/study" class="btn btn-secondary btn-sm">Add Study Task</a>
+            </div>
+        }
+        else
+        {
+            <div class="list-group">
+                @foreach (var task in _openTasks.Take(4))
+                {
+                    <div class="list-row">
+                        <div class="stack-sm gap-1 flex-1-min">
+                            <span class="task-title-open">@task.Title</span>
+                            <div class="row-wrap">
+                                @if (!string.IsNullOrWhiteSpace(task.SubjectName))
+                                {
+                                    <StatusBadge Text="@task.SubjectName" Variant="accent" />
+                                }
+                                <StatusBadge Text="@task.Priority.ToString()" Variant="@GetPriorityVariant(task.Priority)" />
+                                @if (task.DueDateUtc.HasValue)
+                                {
+                                    var due = DateOnly.FromDateTime(task.DueDateUtc.Value);
+                                    <StatusBadge Text="@($"Due {task.DueDateUtc.Value:MMM d}")" Variant="@(due < _todayLocal ? "danger" : "default")" />
+                                }
+                            </div>
+                        </div>
+                        <button type="button"
+                                class="btn btn-secondary btn-sm shrink-0"
+                                disabled="@(_starting || _activeSession is not null)"
+                                @onclick="() => StartSessionForTaskAsync(task.Id)">
+                            Focus
+                        </button>
+                    </div>
+                }
+            </div>
+        }
     </section>
 }
 
 @code {
     private bool _loading = true;
     private bool _starting;
+    private bool _showAdjuster;
+    private bool _showPreRitual;
     private string? _userId;
     private string? _error;
+
+    private string _preferredName = string.Empty;
+    private string _studyPurpose = "General Study";
+    private string? _scheduleNote;
+    private string _timeZoneId = "UTC";
+    private string _ambientSpace = "None";
+    private DateOnly _todayLocal;
+    private string _localDateLabel = string.Empty;
+    private int _localHour = 12;
+
+    private bool _enablePreRitual;
+    private List<string> _preRitualItems = new();
+    private readonly HashSet<int> _preRitualChecked = new();
+    private int? _pendingTaskId;
+    private string? _pendingObjective;
+    private int? _pendingOverrideMinutes;
 
     private int _minMinutes = 15;
     private int _maxMinutes = 60;
@@ -158,15 +318,28 @@ else
     private int _recommendedBreakMinutes = 5;
     private SessionPhase _recommendedBreakPhase = SessionPhase.ShortBreak;
     private string _recommendationReason = "Starting with your baseline focus rhythm.";
-    private bool _adaptationEnabled = true;
-    private AdaptationSensitivity _sensitivity = AdaptationSensitivity.Balanced;
 
     private ActiveSessionDto? _activeSession;
     private IReadOnlyList<StudyTaskDto> _openTasks = Array.Empty<StudyTaskDto>();
+    private IReadOnlyList<StudyPlanItemDto> _todayPlan = Array.Empty<StudyPlanItemDto>();
     private int? _selectedTaskId;
     private string _objective = string.Empty;
 
     private bool _isOverridden => _selectedMinutes != _recommendedMinutes;
+
+    private string GreetingText
+    {
+        get
+        {
+            var period = _localHour switch
+            {
+                < 12 => "Good morning",
+                < 18 => "Good afternoon",
+                _ => "Good evening"
+            };
+            return string.IsNullOrWhiteSpace(_preferredName) ? period : $"{period}, {_preferredName}";
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -187,11 +360,23 @@ else
                 return;
             }
 
+            _preferredName = p.PreferredName;
+            _studyPurpose = p.PrimaryStudyPurpose;
+            _scheduleNote = p.StudyScheduleNote;
+            _timeZoneId = p.TimeZoneId;
+            _ambientSpace = p.AmbientSpace;
             _minMinutes = p.MinFocusMinutes;
             _maxMinutes = p.MaxFocusMinutes;
-            _adaptationEnabled = p.AdaptationEnabled;
-            _sensitivity = p.AdaptationSensitivity;
+            _enablePreRitual = p.EnablePreSessionRitual;
+            _preRitualItems = p.PreSessionRitualItems
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToList();
         }
+
+        var localNow = TimeZoneService.ConvertFromUtc(Clock.GetUtcNow().UtcDateTime, _timeZoneId);
+        _localHour = localNow.Hour;
+        _todayLocal = DateOnly.FromDateTime(localNow);
+        _localDateLabel = localNow.ToString("dddd, MMM d");
 
         var rec = await RecommendationService.GetRecommendationAsync(_userId);
         _recommendedMinutes = rec.RecommendedFocusMinutes;
@@ -202,14 +387,54 @@ else
 
         _activeSession = await SessionService.GetActiveSessionAsync(_userId);
         _openTasks = await TaskService.GetTasksAsync(_userId, isCompleted: false);
+        _todayPlan = await StudyPlanService.GetPlanItemsAsync(_userId, _todayLocal, _todayLocal);
         _loading = false;
     }
 
     private void DecreaseDuration() => _selectedMinutes = Math.Max(_minMinutes, _selectedMinutes - 5);
     private void IncreaseDuration() => _selectedMinutes = Math.Min(_maxMinutes, _selectedMinutes + 5);
-    private void ResetToRecommended() => _selectedMinutes = _recommendedMinutes;
+    private void AcceptRecommendation()
+    {
+        _selectedMinutes = _recommendedMinutes;
+        _showAdjuster = false;
+    }
 
-    private async Task StartSessionAsync()
+    private void TogglePreRitual(int index)
+    {
+        if (!_preRitualChecked.Add(index)) _preRitualChecked.Remove(index);
+    }
+
+    private Task HandleStartClickAsync()
+        => RequestLaunchAsync(_selectedTaskId, _selectedTaskId is null ? _objective : null, _isOverridden ? _selectedMinutes : null);
+
+    private Task StartSessionForTaskAsync(int taskId)
+        => RequestLaunchAsync(taskId, null, _isOverridden ? _selectedMinutes : null);
+
+    private Task StartSessionForPlanAsync(StudyPlanItemDto plan)
+        => RequestLaunchAsync(plan.StudyTaskId, plan.StudyTaskId is null ? plan.Title : null, plan.PlannedMinutes ?? (_isOverridden ? _selectedMinutes : null));
+
+    private async Task RequestLaunchAsync(int? taskId, string? objectiveText, int? overrideMinutes)
+    {
+        if (_enablePreRitual && _preRitualItems.Count > 0)
+        {
+            _pendingTaskId = taskId;
+            _pendingObjective = objectiveText;
+            _pendingOverrideMinutes = overrideMinutes;
+            _preRitualChecked.Clear();
+            _showPreRitual = true;
+            return;
+        }
+
+        await LaunchFocusAsync(taskId, objectiveText, overrideMinutes);
+    }
+
+    private async Task ProceedFromRitualAsync()
+    {
+        _showPreRitual = false;
+        await LaunchFocusAsync(_pendingTaskId, _pendingObjective, _pendingOverrideMinutes);
+    }
+
+    private async Task LaunchFocusAsync(int? taskId, string? objectiveText, int? overrideMinutes)
     {
         if (string.IsNullOrWhiteSpace(_userId)) return;
 
@@ -218,9 +443,9 @@ else
 
         var res = await SessionService.StartFocusSessionAsync(_userId, new StartFocusSessionRequest
         {
-            StudyTaskId = _selectedTaskId,
-            ObjectiveText = _selectedTaskId is null ? _objective : null,
-            OverrideDurationMinutes = _isOverridden ? _selectedMinutes : null
+            StudyTaskId = taskId,
+            ObjectiveText = objectiveText,
+            OverrideDurationMinutes = overrideMinutes
         });
 
         _starting = false;
@@ -232,9 +457,27 @@ else
             return;
         }
 
+        try { await JS.InvokeVoidAsync("focal.unlockAudio"); } catch { }
         Navigation.NavigateTo("/focus/active");
     }
 
     private static string FormatMinutesSeconds(int totalSeconds)
         => $"{Math.Max(0, totalSeconds) / 60:D2}:{Math.Max(0, totalSeconds) % 60:D2}";
+
+    private static string FormatAmbientLabel(string space) => space switch
+    {
+        "Library" => "Library",
+        "RainyAfternoon" => "Rainy Afternoon",
+        "CoffeeShop" => "Coffee Shop",
+        "QuietNight" => "Quiet Night",
+        "Forest" => "Forest",
+        _ => "Off"
+    };
+
+    private static string GetPriorityVariant(TaskPriority priority) => priority switch
+    {
+        TaskPriority.High => "danger",
+        TaskPriority.Medium => "warning",
+        _ => "default"
+    };
 }

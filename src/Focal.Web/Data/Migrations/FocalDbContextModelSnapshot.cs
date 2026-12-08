@@ -174,6 +174,10 @@ namespace Focal.Web.Data.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("DifficultConcepts")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("DifficultyRating")
                         .HasColumnType("INTEGER");
 
@@ -189,7 +193,15 @@ namespace Focal.Web.Data.Migrations
                     b.Property<int>("InterruptionLevel")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("KeyTakeaways")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TopicsToRevisit")
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
@@ -204,6 +216,59 @@ namespace Focal.Web.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("SessionReflections");
+                });
+
+            modelBuilder.Entity("Focal.Web.Domain.Entities.StudyPlanItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("IntentionNote")
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsCompleted")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("PlannedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("PlannedMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ScheduledTimeLabel")
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("StudyTaskId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SubjectId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(140)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudyTaskId");
+
+                    b.HasIndex("SubjectId");
+
+                    b.HasIndex("UserId", "PlannedDate", "IsCompleted");
+
+                    b.ToTable("StudyPlanItems");
                 });
 
             modelBuilder.Entity("Focal.Web.Domain.Entities.StudyTask", b =>
@@ -302,6 +367,13 @@ namespace Focal.Web.Data.Migrations
                     b.Property<int>("AdaptationSensitivity")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("AmbientSpace")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("None");
+
                     b.Property<string>("CompletionSound")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -309,10 +381,22 @@ namespace Focal.Web.Data.Migrations
                         .HasColumnType("TEXT")
                         .HasDefaultValue("WarmPiano");
 
+                    b.Property<bool>("EnableAmbientSound")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("EnableAmbientVisuals")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("EnableBrowserNotifications")
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("EnableHydrationReminders")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("EnablePostSessionRitual")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("EnablePreSessionRitual")
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("EnableSoundCues")
@@ -329,6 +413,20 @@ namespace Focal.Web.Data.Migrations
 
                     b.Property<int>("MinFocusMinutes")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("PostSessionRitualItems")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Stretch and rest eyes\nRecord key learning takeaways");
+
+                    b.Property<string>("PreSessionRitualItems")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Clear workspace\nPut phone out of reach\nReview study objective");
 
                     b.Property<int>("PreferredBreakMinutes")
                         .HasColumnType("INTEGER");
@@ -355,6 +453,13 @@ namespace Focal.Web.Data.Migrations
 
                     b.Property<int>("ThemeMode")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("TimeZoneId")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("UTC");
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("TEXT");
@@ -534,6 +639,31 @@ namespace Focal.Web.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("FocusSession");
+                });
+
+            modelBuilder.Entity("Focal.Web.Domain.Entities.StudyPlanItem", b =>
+                {
+                    b.HasOne("Focal.Web.Domain.Entities.StudyTask", "StudyTask")
+                        .WithMany()
+                        .HasForeignKey("StudyTaskId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Focal.Web.Domain.Entities.Subject", "Subject")
+                        .WithMany()
+                        .HasForeignKey("SubjectId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Focal.Web.Domain.Entities.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("StudyTask");
+
+                    b.Navigation("Subject");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Focal.Web.Domain.Entities.StudyTask", b =>

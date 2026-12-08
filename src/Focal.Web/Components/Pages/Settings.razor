@@ -7,7 +7,7 @@
 
 <PageTitle>Settings — FOCAL</PageTitle>
 
-<PageHeader Title="Settings" Subtitle="Personalize your focus rhythm, adaptation rules, and appearance.">
+<PageHeader Title="Settings" Subtitle="Personalize your study rhythm, appearance, and optional audio or adaptive controls.">
     <Actions>
         <button type="button" class="btn btn-secondary btn-sm" @onclick='() => Navigation.NavigateTo("/onboarding")'>
             Revisit Onboarding
@@ -36,7 +36,7 @@ else
         }
 
         <section class="surface stack-md">
-            <div class="section-label" style="margin-bottom: 0;">Profile &amp; Appearance</div>
+            <div class="section-label mb-0">Profile &amp; Appearance</div>
 
             <div class="form-grid-2">
                 <div class="field">
@@ -63,10 +63,10 @@ else
                 <ValidationMessage For="() => _model.StudyScheduleNote" class="field-error" />
             </div>
 
-            <div class="row-between" style="padding-top: var(--space-2);">
+            <div class="row-between pt-2">
                 <div>
                     <div class="toggle-title">Color Theme</div>
-                    <div class="toggle-desc">Choose a calm dark or soft light workspace.</div>
+                    <div class="toggle-desc">Choose warm charcoal dark mode or soft off-white light mode.</div>
                 </div>
                 <div class="segmented" role="group" aria-label="Theme selection">
                     <button type="button" class="segmented-item @(_model.ThemeMode == ThemeMode.Dark ? "active" : "")" @onclick="() => SetThemeAsync(ThemeMode.Dark)">Dark</button>
@@ -77,7 +77,7 @@ else
         </section>
 
         <section class="surface stack-md">
-            <div class="section-label" style="margin-bottom: 0;">Focus &amp; Break Rhythm</div>
+            <div class="section-label mb-0">Core Study Rhythm</div>
             <div class="form-grid-2">
                 <div class="field">
                     <label class="field-label" for="pref-focus">Preferred Focus (min)</label>
@@ -89,199 +89,328 @@ else
                     <InputNumber id="pref-break" class="input tabular-nums" @bind-Value="_model.PreferredBreakMinutes" />
                     <ValidationMessage For="() => _model.PreferredBreakMinutes" class="field-error" />
                 </div>
-                <div class="field">
-                    <label class="field-label" for="min-focus">Minimum Bound (min)</label>
-                    <InputNumber id="min-focus" class="input tabular-nums" @bind-Value="_model.MinFocusMinutes" />
-                    <ValidationMessage For="() => _model.MinFocusMinutes" class="field-error" />
-                </div>
-                <div class="field">
-                    <label class="field-label" for="max-focus">Maximum Bound (min)</label>
-                    <InputNumber id="max-focus" class="input tabular-nums" @bind-Value="_model.MaxFocusMinutes" />
-                    <ValidationMessage For="() => _model.MaxFocusMinutes" class="field-error" />
-                </div>
-                <div class="field">
-                    <label class="field-label" for="long-break">Long Break (min)</label>
-                    <InputNumber id="long-break" class="input tabular-nums" @bind-Value="_model.LongBreakMinutes" />
-                    <ValidationMessage For="() => _model.LongBreakMinutes" class="field-error" />
-                </div>
-                <div class="field">
-                    <label class="field-label" for="sessions-long">Sessions Before Long Break</label>
-                    <InputNumber id="sessions-long" class="input tabular-nums" @bind-Value="_model.SessionsBeforeLongBreak" />
-                    <ValidationMessage For="() => _model.SessionsBeforeLongBreak" class="field-error" />
-                </div>
             </div>
         </section>
 
-        <section class="surface stack-md">
-            <div class="section-label" style="margin-bottom: 0;">Adaptive Engine</div>
-
-            <div class="toggle-row">
+        <details class="disclosure-card">
+            <summary>
                 <div>
-                    <div class="toggle-title">Enable Adaptive Recommendations</div>
-                    <div class="toggle-desc">Gradually adjust your focus intervals based on completion, focus ratings, and interruptions.</div>
-                </div>
-                <button type="button"
-                        class="switch"
-                        role="switch"
-                        aria-checked="@(_model.AdaptationEnabled ? "true" : "false")"
-                        aria-label="Enable Adaptive Recommendations"
-                        @onclick="() => _model.AdaptationEnabled = !_model.AdaptationEnabled"></button>
-            </div>
-
-            <div class="row-between" style="padding-top: var(--space-2);">
-                <div>
-                    <div class="toggle-title">Adjustment Pace</div>
-                    <div class="toggle-desc">Controls how quickly intervals step up or down when patterns emerge.</div>
-                </div>
-                <div class="segmented" role="group" aria-label="Adaptation sensitivity">
-                    <button type="button" class="segmented-item @(_model.AdaptationSensitivity == AdaptationSensitivity.Gentle ? "active" : "")" @onclick="() => _model.AdaptationSensitivity = AdaptationSensitivity.Gentle">Gentle</button>
-                    <button type="button" class="segmented-item @(_model.AdaptationSensitivity == AdaptationSensitivity.Balanced ? "active" : "")" @onclick="() => _model.AdaptationSensitivity = AdaptationSensitivity.Balanced">Balanced</button>
-                    <button type="button" class="segmented-item @(_model.AdaptationSensitivity == AdaptationSensitivity.Responsive ? "active" : "")" @onclick="() => _model.AdaptationSensitivity = AdaptationSensitivity.Responsive">Responsive</button>
-                </div>
-            </div>
-        </section>
-
-        <section class="surface stack-md">
-            <div class="section-label" style="margin-bottom: 0;">Break Cues &amp; Notifications</div>
-
-            <div class="toggle-row">
-                <div>
-                    <div class="toggle-title">Stretching Reminders</div>
-                    <div class="toggle-desc">Show gentle posture and stretch cues during breaks.</div>
-                </div>
-                <button type="button"
-                        class="switch"
-                        role="switch"
-                        aria-checked="@(_model.EnableStretchReminders ? "true" : "false")"
-                        aria-label="Stretching Reminders"
-                        @onclick="() => _model.EnableStretchReminders = !_model.EnableStretchReminders"></button>
-            </div>
-
-            <div class="toggle-row">
-                <div>
-                    <div class="toggle-title">Hydration Reminders</div>
-                    <div class="toggle-desc">Remind you to drink water between focus intervals.</div>
-                </div>
-                <button type="button"
-                        class="switch"
-                        role="switch"
-                        aria-checked="@(_model.EnableHydrationReminders ? "true" : "false")"
-                        aria-label="Hydration Reminders"
-                        @onclick="() => _model.EnableHydrationReminders = !_model.EnableHydrationReminders"></button>
-            </div>
-
-            <div class="toggle-row">
-                <div>
-                    <div class="toggle-title">Completion Music &amp; Sound</div>
-                    <div class="toggle-desc">Play a melody or your own audio file when a focus session or break finishes.</div>
-                </div>
-                <button type="button"
-                        class="switch"
-                        role="switch"
-                        aria-checked="@(_model.EnableSoundCues ? "true" : "false")"
-                        aria-label="Completion Music and Sound"
-                        @onclick="() => _model.EnableSoundCues = !_model.EnableSoundCues"></button>
-            </div>
-
-            @if (_model.EnableSoundCues)
-            {
-                <div class="surface-subtle stack-md">
-                    <div class="row-between row-wrap">
-                        <div class="field flex-1-min">
-                            <label class="field-label" for="completion-sound">Completion Sound</label>
-                            <InputSelect id="completion-sound" class="select" @bind-Value="_model.CompletionSound">
-                                <option value="WarmPiano">Warm Piano (Soft Cmaj7 arpeggio)</option>
-                                <option value="LofiMelody">Lo-fi Melody (6-note rhodes phrase)</option>
-                                <option value="ZenBowl">Zen Bowl (Resonant singing bowl)</option>
-                                <option value="BrightBell">Bright Bell (Uplifting triad)</option>
-                                <option value="GentleChime">Gentle Chime (Minimal 2-note bell)</option>
-                                <option value="Custom">Custom Audio File (from your device)</option>
-                            </InputSelect>
-                        </div>
-
-                        <div class="row shrink-0" style="align-self: flex-end;">
-                            <button type="button" class="btn btn-secondary btn-sm" @onclick="PreviewSoundAsync">
-                                Preview
-                            </button>
-                            <button type="button" class="btn btn-ghost btn-sm" @onclick="StopSoundAsync">
-                                Stop
-                            </button>
-                        </div>
+                    <div class="toggle-title">Adaptive Engine &amp; Comfort Bounds</div>
+                    <div class="toggle-desc">
+                        @(_model.AdaptationEnabled ? $"{_model.AdaptationSensitivity} pace" : "Paused") &middot;
+                        @_model.MinFocusMinutes–@_model.MaxFocusMinutes min bounds &middot;
+                        @_model.LongBreakMinutes min long break
                     </div>
-
-                    @if (_model.CompletionSound == "Custom")
-                    {
-                        <div class="stack-sm">
-                            <label class="field-label" for="custom-audio-input">Choose Audio File (MP3, WAV, OGG, M4A · max 15 MB)</label>
-                            <div class="row-wrap">
-                                <input id="custom-audio-input"
-                                       @ref="_customAudioInput"
-                                       type="file"
-                                       accept="audio/*"
-                                       class="input flex-1-min"
-                                       @onchange="UploadCustomAudioAsync" />
-                                @if (!string.IsNullOrWhiteSpace(_customAudioName))
-                                {
-                                    <button type="button" class="btn btn-ghost btn-sm" @onclick="ClearCustomAudioAsync">
-                                        Remove
-                                    </button>
-                                }
-                            </div>
-                            @if (!string.IsNullOrWhiteSpace(_customAudioName))
-                            {
-                                <span class="field-hint">Saved locally on this browser: <strong>@_customAudioName</strong></span>
-                            }
-                            else
-                            {
-                                <span class="field-hint">Stored privately in your browser (never uploaded to external servers). Falls back to Warm Piano if no file is selected.</span>
-                            }
-                            @if (!string.IsNullOrWhiteSpace(_customAudioError))
-                            {
-                                <span class="field-error">@_customAudioError</span>
-                            }
-                        </div>
-                    }
                 </div>
-            }
+                <svg class="disclosure-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                </svg>
+            </summary>
 
-            <div class="toggle-row">
-                <div>
-                    <div class="toggle-title">Browser Session Notifications</div>
-                    <div class="toggle-desc">Permission status: <strong>@_notificationStatus</strong></div>
-                </div>
-                <div class="row">
-                    @if (_notificationStatus != "granted")
-                    {
-                        <button type="button" class="btn btn-secondary btn-sm" @onclick="RequestNotificationsAsync">
-                            Allow
-                        </button>
-                    }
+            <div class="disclosure-body stack-md">
+                <div class="toggle-row">
+                    <div>
+                        <div class="toggle-title">Enable Adaptive Recommendations</div>
+                        <div class="toggle-desc">Gradually adjust intervals based on completion, focus ratings, and interruptions.</div>
+                    </div>
                     <button type="button"
                             class="switch"
                             role="switch"
-                            aria-checked="@(_model.EnableBrowserNotifications ? "true" : "false")"
-                            aria-label="Browser Session Notifications"
-                            @onclick="() => _model.EnableBrowserNotifications = !_model.EnableBrowserNotifications"></button>
+                            aria-checked="@(_model.AdaptationEnabled ? "true" : "false")"
+                            aria-label="Enable Adaptive Recommendations"
+                            @onclick="() => _model.AdaptationEnabled = !_model.AdaptationEnabled"></button>
+                </div>
+
+                <div class="row-between row-wrap">
+                    <div>
+                        <div class="toggle-title">Adjustment Pace</div>
+                        <div class="toggle-desc">Controls how quickly intervals step up or down when patterns emerge.</div>
+                    </div>
+                    <div class="segmented" role="group" aria-label="Adaptation sensitivity">
+                        <button type="button" class="segmented-item @(_model.AdaptationSensitivity == AdaptationSensitivity.Gentle ? "active" : "")" @onclick="() => _model.AdaptationSensitivity = AdaptationSensitivity.Gentle">Gentle</button>
+                        <button type="button" class="segmented-item @(_model.AdaptationSensitivity == AdaptationSensitivity.Balanced ? "active" : "")" @onclick="() => _model.AdaptationSensitivity = AdaptationSensitivity.Balanced">Balanced</button>
+                        <button type="button" class="segmented-item @(_model.AdaptationSensitivity == AdaptationSensitivity.Responsive ? "active" : "")" @onclick="() => _model.AdaptationSensitivity = AdaptationSensitivity.Responsive">Responsive</button>
+                    </div>
+                </div>
+
+                <div class="form-grid-2">
+                    <div class="field">
+                        <label class="field-label" for="min-focus">Minimum Bound (min)</label>
+                        <InputNumber id="min-focus" class="input tabular-nums" @bind-Value="_model.MinFocusMinutes" />
+                        <ValidationMessage For="() => _model.MinFocusMinutes" class="field-error" />
+                    </div>
+                    <div class="field">
+                        <label class="field-label" for="max-focus">Maximum Bound (min)</label>
+                        <InputNumber id="max-focus" class="input tabular-nums" @bind-Value="_model.MaxFocusMinutes" />
+                        <ValidationMessage For="() => _model.MaxFocusMinutes" class="field-error" />
+                    </div>
+                    <div class="field">
+                        <label class="field-label" for="long-break">Long Break (min)</label>
+                        <InputNumber id="long-break" class="input tabular-nums" @bind-Value="_model.LongBreakMinutes" />
+                        <ValidationMessage For="() => _model.LongBreakMinutes" class="field-error" />
+                    </div>
+                    <div class="field">
+                        <label class="field-label" for="sessions-long">Sessions Before Long Break</label>
+                        <InputNumber id="sessions-long" class="input tabular-nums" @bind-Value="_model.SessionsBeforeLongBreak" />
+                        <ValidationMessage For="() => _model.SessionsBeforeLongBreak" class="field-error" />
+                    </div>
                 </div>
             </div>
+        </details>
 
-            <div class="surface-subtle">
-                <p class="field-hint" style="line-height: 1.6;">
-                    <strong>Privacy &amp; Browser Note:</strong> As a web application, FOCAL cannot block other desktop applications or external browser tabs without native OS integrations. FOCAL supports distraction-free full-screen focus mode and optional browser notifications within standard browser security boundaries.
-                </p>
+        <details class="disclosure-card">
+            <summary>
+                <div>
+                    <div class="toggle-title">Completion Music, Break Cues &amp; Notifications</div>
+                    <div class="toggle-desc">
+                        @(_model.EnableSoundCues ? _model.CompletionSound : "Sound off") &middot;
+                        Notifications: @(_model.EnableBrowserNotifications ? "On" : "Off")
+                    </div>
+                </div>
+                <svg class="disclosure-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                </svg>
+            </summary>
+
+            <div class="disclosure-body stack-md">
+                <div class="toggle-row">
+                    <div>
+                        <div class="toggle-title">Completion Music &amp; Sound</div>
+                        <div class="toggle-desc">Play a melody or your own audio file when a focus session or break finishes.</div>
+                    </div>
+                    <button type="button"
+                            class="switch"
+                            role="switch"
+                            aria-checked="@(_model.EnableSoundCues ? "true" : "false")"
+                            aria-label="Completion Music and Sound"
+                            @onclick="() => _model.EnableSoundCues = !_model.EnableSoundCues"></button>
+                </div>
+
+                @if (_model.EnableSoundCues)
+                {
+                    <div class="surface-subtle stack-md">
+                        <div class="row-between row-wrap">
+                            <div class="field flex-1-min">
+                                <label class="field-label" for="completion-sound">Completion Sound</label>
+                                <InputSelect id="completion-sound" class="select" @bind-Value="_model.CompletionSound">
+                                    <option value="WarmPiano">Warm Piano (Soft Cmaj7 arpeggio)</option>
+                                    <option value="LofiMelody">Lo-fi Melody (6-note rhodes phrase)</option>
+                                    <option value="ZenBowl">Zen Bowl (Resonant singing bowl)</option>
+                                    <option value="BrightBell">Bright Bell (Uplifting triad)</option>
+                                    <option value="GentleChime">Gentle Chime (Minimal 2-note bell)</option>
+                                    <option value="Custom">Custom Audio File (from your device)</option>
+                                </InputSelect>
+                            </div>
+
+                            <div class="row shrink-0">
+                                <button type="button" class="btn btn-secondary btn-sm" @onclick="PreviewSoundAsync">
+                                    Preview
+                                </button>
+                                <button type="button" class="btn btn-ghost btn-sm" @onclick="StopSoundAsync">
+                                    Stop
+                                </button>
+                            </div>
+                        </div>
+
+                        @if (_model.CompletionSound == "Custom")
+                        {
+                            <div class="stack-sm">
+                                <label class="field-label" for="custom-audio-input">Choose Audio File (MP3, WAV, OGG, M4A · max 15 MB)</label>
+                                <div class="row-wrap">
+                                    <input id="custom-audio-input"
+                                           @ref="_customAudioInput"
+                                           type="file"
+                                           accept="audio/*"
+                                           class="input flex-1-min"
+                                           @onchange="UploadCustomAudioAsync" />
+                                    @if (!string.IsNullOrWhiteSpace(_customAudioName))
+                                    {
+                                        <button type="button" class="btn btn-ghost btn-sm" @onclick="ClearCustomAudioAsync">
+                                            Remove
+                                        </button>
+                                    }
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(_customAudioName))
+                                {
+                                    <span class="field-hint">Saved locally on this browser: <strong>@_customAudioName</strong></span>
+                                }
+                                else
+                                {
+                                    <span class="field-hint">Stored privately in this browser for your account only. Falls back to Warm Piano on other devices.</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(_customAudioError))
+                                {
+                                    <span class="field-error">@_customAudioError</span>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+
+                <div class="toggle-row">
+                    <div>
+                        <div class="toggle-title">Stretching Reminders</div>
+                        <div class="toggle-desc">Show gentle posture and stretch cues during breaks.</div>
+                    </div>
+                    <button type="button"
+                            class="switch"
+                            role="switch"
+                            aria-checked="@(_model.EnableStretchReminders ? "true" : "false")"
+                            aria-label="Stretching Reminders"
+                            @onclick="() => _model.EnableStretchReminders = !_model.EnableStretchReminders"></button>
+                </div>
+
+                <div class="toggle-row">
+                    <div>
+                        <div class="toggle-title">Hydration Reminders</div>
+                        <div class="toggle-desc">Remind you to drink water between focus intervals.</div>
+                    </div>
+                    <button type="button"
+                            class="switch"
+                            role="switch"
+                            aria-checked="@(_model.EnableHydrationReminders ? "true" : "false")"
+                            aria-label="Hydration Reminders"
+                            @onclick="() => _model.EnableHydrationReminders = !_model.EnableHydrationReminders"></button>
+                </div>
+
+                <div class="toggle-row">
+                    <div>
+                        <div class="toggle-title">Browser Session Notifications</div>
+                        <div class="toggle-desc">Permission status: <strong>@_notificationStatus</strong></div>
+                    </div>
+                    <div class="row">
+                        @if (_notificationStatus != "granted")
+                        {
+                            <button type="button" class="btn btn-secondary btn-sm" @onclick="RequestNotificationsAsync">
+                                Allow
+                            </button>
+                        }
+                        <button type="button"
+                                class="switch"
+                                role="switch"
+                                aria-checked="@(_model.EnableBrowserNotifications ? "true" : "false")"
+                                aria-label="Browser Session Notifications"
+                                @onclick="() => _model.EnableBrowserNotifications = !_model.EnableBrowserNotifications"></button>
+                    </div>
+                </div>
+
+                <div class="surface-subtle">
+                    <p class="field-hint prose-hint">
+                        <strong>Privacy &amp; Browser Note:</strong> As a web application, FOCAL cannot block other desktop applications or external browser tabs without native OS integrations. FOCAL supports distraction-free full-screen focus mode and optional browser notifications within standard browser security boundaries.
+                    </p>
+                </div>
             </div>
-        </section>
+        </details>
 
-        <div class="row" style="justify-content: flex-end;">
+        <details class="disclosure-card">
+            <summary>
+                <div>
+                    <div class="toggle-title">Ambient Study Spaces &amp; Focus Rituals</div>
+                    <div class="toggle-desc">
+                        Space: @(_model.AmbientSpace == "None" ? "Off" : _model.AmbientSpace) &middot;
+                        Rituals: @(_model.EnablePreSessionRitual || _model.EnablePostSessionRitual ? "Enabled" : "Off")
+                    </div>
+                </div>
+                <svg class="disclosure-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                </svg>
+            </summary>
+
+            <div class="disclosure-body stack-md">
+                <div class="field">
+                    <label class="field-label" for="ambient-space">Default Ambient Space</label>
+                    <InputSelect id="ambient-space" class="select" @bind-Value="_model.AmbientSpace">
+                        <option value="None">Off (No ambient sound or visual tint)</option>
+                        <option value="Library">Library</option>
+                        <option value="RainyAfternoon">Rainy Afternoon</option>
+                        <option value="CoffeeShop">Coffee Shop</option>
+                        <option value="QuietNight">Quiet Night</option>
+                        <option value="Forest">Forest Ambience</option>
+                    </InputSelect>
+                </div>
+
+                <div class="toggle-row">
+                    <div>
+                        <div class="toggle-title">Enable Ambient Soundscape</div>
+                        <div class="toggle-desc">Automatically play subtle synthesized ambience during active focus sessions.</div>
+                    </div>
+                    <button type="button"
+                            class="switch"
+                            role="switch"
+                            aria-checked="@(_model.EnableAmbientSound ? "true" : "false")"
+                            aria-label="Enable Ambient Soundscape"
+                            @onclick="() => _model.EnableAmbientSound = !_model.EnableAmbientSound"></button>
+                </div>
+
+                <div class="toggle-row">
+                    <div>
+                        <div class="toggle-title">Enable Subtle Visual Tint</div>
+                        <div class="toggle-desc">Apply a restrained ambient color tint in Focus Mode. Turn off to disable all visual effects.</div>
+                    </div>
+                    <button type="button"
+                            class="switch"
+                            role="switch"
+                            aria-checked="@(_model.EnableAmbientVisuals ? "true" : "false")"
+                            aria-label="Enable Subtle Visual Tint"
+                            @onclick="() => _model.EnableAmbientVisuals = !_model.EnableAmbientVisuals"></button>
+                </div>
+
+                <hr class="divider" />
+
+                <div class="toggle-row">
+                    <div>
+                        <div class="toggle-title">Pre-Session Ritual Checklist</div>
+                        <div class="toggle-desc">Show a brief preparation checklist before entering Focus Mode.</div>
+                    </div>
+                    <button type="button"
+                            class="switch"
+                            role="switch"
+                            aria-checked="@(_model.EnablePreSessionRitual ? "true" : "false")"
+                            aria-label="Pre-Session Ritual Checklist"
+                            @onclick="() => _model.EnablePreSessionRitual = !_model.EnablePreSessionRitual"></button>
+                </div>
+
+                @if (_model.EnablePreSessionRitual)
+                {
+                    <div class="field">
+                        <label class="field-label" for="pre-ritual-items">Pre-Session Steps <span class="field-hint">(one per line)</span></label>
+                        <InputTextArea id="pre-ritual-items" class="textarea" @bind-Value="_model.PreSessionRitualItems" maxlength="500" />
+                    </div>
+                }
+
+                <div class="toggle-row">
+                    <div>
+                        <div class="toggle-title">Post-Session Ritual Checklist</div>
+                        <div class="toggle-desc">Show a wind-down checklist when a focus session finishes.</div>
+                    </div>
+                    <button type="button"
+                            class="switch"
+                            role="switch"
+                            aria-checked="@(_model.EnablePostSessionRitual ? "true" : "false")"
+                            aria-label="Post-Session Ritual Checklist"
+                            @onclick="() => _model.EnablePostSessionRitual = !_model.EnablePostSessionRitual"></button>
+                </div>
+
+                @if (_model.EnablePostSessionRitual)
+                {
+                    <div class="field">
+                        <label class="field-label" for="post-ritual-items">Post-Session Steps <span class="field-hint">(one per line)</span></label>
+                        <InputTextArea id="post-ritual-items" class="textarea" @bind-Value="_model.PostSessionRitualItems" maxlength="500" />
+                    </div>
+                }
+            </div>
+        </details>
+
+        <div class="row justify-end">
             <button type="submit" class="btn btn-primary" disabled="@_saving">
                 @(_saving ? "Saving..." : "Save Preferences")
             </button>
         </div>
     </EditForm>
 
-    <section class="surface stack-md" style="margin-top: var(--space-6);">
-        <div class="section-label" style="margin-bottom: 0;">Account</div>
-        <div class="row-between">
+    <section class="surface stack-md mt-6">
+        <div class="section-label mb-0">Account</div>
+        <div class="row-between row-wrap">
             <AuthorizeView>
                 <Authorized Context="auth">
                     <div>
@@ -339,12 +468,20 @@ else
                     AdaptationEnabled = p.AdaptationEnabled,
                     AdaptationSensitivity = p.AdaptationSensitivity,
                     StudyScheduleNote = p.StudyScheduleNote,
+                    TimeZoneId = p.TimeZoneId,
                     ThemeMode = p.ThemeMode,
                     EnableBrowserNotifications = p.EnableBrowserNotifications,
                     EnableSoundCues = p.EnableSoundCues,
                     CompletionSound = p.CompletionSound,
                     EnableStretchReminders = p.EnableStretchReminders,
-                    EnableHydrationReminders = p.EnableHydrationReminders
+                    EnableHydrationReminders = p.EnableHydrationReminders,
+                    AmbientSpace = p.AmbientSpace,
+                    EnableAmbientSound = p.EnableAmbientSound,
+                    EnableAmbientVisuals = p.EnableAmbientVisuals,
+                    EnablePreSessionRitual = p.EnablePreSessionRitual,
+                    PreSessionRitualItems = p.PreSessionRitualItems,
+                    EnablePostSessionRitual = p.EnablePostSessionRitual,
+                    PostSessionRitualItems = p.PostSessionRitualItems
                 };
             }
             else
@@ -360,7 +497,7 @@ else
         if (firstRender)
         {
             _notificationStatus = await JS.InvokeAsync<string>("focal.getNotificationPermission");
-            _customAudioName = await JS.InvokeAsync<string>("focal.getCustomAudioName");
+            _customAudioName = await JS.InvokeAsync<string>("focal.getCustomAudioName", _userId);
             StateHasChanged();
         }
     }
@@ -368,7 +505,7 @@ else
     private async Task PreviewSoundAsync()
     {
         _customAudioError = null;
-        await JS.InvokeAsync<bool>("focal.playCompletionSound", _model.CompletionSound);
+        await JS.InvokeAsync<bool>("focal.playCompletionSound", _model.CompletionSound, _userId);
     }
 
     private async Task StopSoundAsync()
@@ -379,7 +516,7 @@ else
     private async Task UploadCustomAudioAsync()
     {
         _customAudioError = null;
-        var res = await JS.InvokeAsync<AudioUploadResult>("focal.saveCustomAudioFromInput", _customAudioInput);
+        var res = await JS.InvokeAsync<AudioUploadResult>("focal.saveCustomAudioFromInput", _customAudioInput, _userId);
         if (res is { Ok: true })
         {
             _customAudioName = res.Name ?? "Custom track";
@@ -393,7 +530,7 @@ else
 
     private async Task ClearCustomAudioAsync()
     {
-        await JS.InvokeVoidAsync("focal.clearCustomAudio");
+        await JS.InvokeVoidAsync("focal.clearCustomAudio", _userId);
         _customAudioName = string.Empty;
     }
 

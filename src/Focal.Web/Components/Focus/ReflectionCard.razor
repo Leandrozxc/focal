@@ -82,6 +82,33 @@
                       placeholder="What helped or got in the way?"></textarea>
         </div>
 
+        <details class="disclosure-card">
+            <summary>
+                <div>
+                    <div class="toggle-title">Session Journal <span class="field-hint">(optional)</span></div>
+                    <div class="toggle-desc">Capture key takeaways, difficult concepts, or topics to revisit.</div>
+                </div>
+                <svg class="disclosure-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                </svg>
+            </summary>
+
+            <div class="disclosure-body stack-md">
+                <div class="field">
+                    <label class="field-label" for="journal-takeaways">Key takeaways</label>
+                    <textarea id="journal-takeaways" class="textarea textarea-compact" @bind="_request.KeyTakeaways" maxlength="500" placeholder="What clicked or became clearer?"></textarea>
+                </div>
+                <div class="field">
+                    <label class="field-label" for="journal-difficult">Difficult concepts</label>
+                    <textarea id="journal-difficult" class="textarea textarea-compact" @bind="_request.DifficultConcepts" maxlength="500" placeholder="Where did you get stuck?"></textarea>
+                </div>
+                <div class="field">
+                    <label class="field-label" for="journal-revisit">Topics to revisit</label>
+                    <textarea id="journal-revisit" class="textarea textarea-compact" @bind="_request.TopicsToRevisit" maxlength="500" placeholder="What should you review next time?"></textarea>
+                </div>
+            </div>
+        </details>
+
         <div class="row justify-end">
             <button type="button" class="btn btn-primary btn-sm" @onclick="SubmitAsync" disabled="@_saving">
                 @(_saving ? "Saving..." : "Save Reflection")

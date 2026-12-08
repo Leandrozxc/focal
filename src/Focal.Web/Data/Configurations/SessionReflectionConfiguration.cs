@@ -12,6 +12,9 @@ public sealed class SessionReflectionConfiguration : IEntityTypeConfiguration<Se
 
         builder.Property(r => r.UserId).IsRequired().HasMaxLength(450);
         builder.Property(r => r.Notes).HasMaxLength(500);
+        builder.Property(r => r.KeyTakeaways).HasMaxLength(500);
+        builder.Property(r => r.DifficultConcepts).HasMaxLength(500);
+        builder.Property(r => r.TopicsToRevisit).HasMaxLength(500);
 
         builder.HasIndex(r => r.FocusSessionId).IsUnique();
 

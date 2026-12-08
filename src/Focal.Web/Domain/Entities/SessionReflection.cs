@@ -14,6 +14,11 @@ public class SessionReflection
     public DurationPreference DurationPreference { get; set; } = DurationPreference.JustRight;
     public string? Notes { get; set; }
 
+    // Session Journal fields
+    public string? KeyTakeaways { get; set; }
+    public string? DifficultConcepts { get; set; }
+    public string? TopicsToRevisit { get; set; }
+
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
     public FocusSession? FocusSession { get; set; }

@@ -3,11 +3,45 @@ window.focal = (function () {
     const THEME_KEY = "focal-theme";
     const AUDIO_DB_NAME = "focal-audio-db";
     const AUDIO_STORE = "tracks";
-    const CUSTOM_TRACK_KEY = "custom-completion";
+
+    function customTrackKey(userId) {
+        return userId ? `custom-completion:${userId}` : "custom-completion";
+    }
+
+    function getBrowserTimeZone() {
+        try {
+            return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+        } catch {
+            return "UTC";
+        }
+    }
+
+    function unlockAudio() {
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            const ctx = new AudioCtx();
+            if (ctx.state === "suspended") {
+                ctx.resume().catch(() => { });
+            }
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(0.00001, ctx.currentTime);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(ctx.currentTime);
+            osc.stop(ctx.currentTime + 0.01);
+            setTimeout(() => ctx.close().catch(() => { }), 100);
+        } catch {
+            // ignore
+        }
+    }
 
     let activeAudioCtx = null;
     let activeHtmlAudio = null;
     let activeObjectUrl = null;
+    let ambientCtx = null;
+    let ambientGain = null;
     let lastFocusedBeforeDialog = null;
     let shortcutHandler = null;
 
@@ -93,7 +127,7 @@ window.focal = (function () {
         });
     }
 
-    async function saveCustomAudioFromInput(inputEl) {
+    async function saveCustomAudioFromInput(inputEl, userId) {
         if (!inputEl || !inputEl.files || inputEl.files.length === 0) {
             return { ok: false, error: "No audio file selected." };
         }
@@ -107,9 +141,10 @@ window.focal = (function () {
 
         try {
             const db = await openAudioDb();
+            const key = customTrackKey(userId);
             await new Promise((resolve, reject) => {
                 const tx = db.transaction(AUDIO_STORE, "readwrite");
-                tx.objectStore(AUDIO_STORE).put({ name: file.name, type: file.type, blob: file }, CUSTOM_TRACK_KEY);
+                tx.objectStore(AUDIO_STORE).put({ name: file.name, type: file.type, blob: file }, key);
                 tx.oncomplete = () => resolve();
                 tx.onerror = () => reject(tx.error);
             });
@@ -119,12 +154,13 @@ window.focal = (function () {
         }
     }
 
-    async function getCustomAudioName() {
+    async function getCustomAudioName(userId) {
         try {
             const db = await openAudioDb();
+            const key = customTrackKey(userId);
             return await new Promise((resolve) => {
                 const tx = db.transaction(AUDIO_STORE, "readonly");
-                const req = tx.objectStore(AUDIO_STORE).get(CUSTOM_TRACK_KEY);
+                const req = tx.objectStore(AUDIO_STORE).get(key);
                 req.onsuccess = () => resolve(req.result ? req.result.name : "");
                 req.onerror = () => resolve("");
             });
@@ -133,13 +169,14 @@ window.focal = (function () {
         }
     }
 
-    async function clearCustomAudio() {
+    async function clearCustomAudio(userId) {
         stopCompletionSound();
         try {
             const db = await openAudioDb();
+            const key = customTrackKey(userId);
             await new Promise((resolve) => {
                 const tx = db.transaction(AUDIO_STORE, "readwrite");
-                tx.objectStore(AUDIO_STORE).delete(CUSTOM_TRACK_KEY);
+                tx.objectStore(AUDIO_STORE).delete(key);
                 tx.oncomplete = () => resolve();
                 tx.onerror = () => resolve();
             });
@@ -199,16 +236,17 @@ window.focal = (function () {
         return true;
     }
 
-    async function playCompletionSound(preset) {
+    async function playCompletionSound(preset, userId) {
         stopCompletionSound();
         const choice = preset || "WarmPiano";
 
         if (choice === "Custom") {
             try {
                 const db = await openAudioDb();
+                const key = customTrackKey(userId);
                 const record = await new Promise((resolve) => {
                     const tx = db.transaction(AUDIO_STORE, "readonly");
-                    const req = tx.objectStore(AUDIO_STORE).get(CUSTOM_TRACK_KEY);
+                    const req = tx.objectStore(AUDIO_STORE).get(key);
                     req.onsuccess = () => resolve(req.result || null);
                     req.onerror = () => resolve(null);
                 });
@@ -278,6 +316,121 @@ window.focal = (function () {
         return playCompletionSound("GentleChime");
     }
 
+    // --- Ambient Study Space Web Audio Synthesizer ---
+    function stopAmbientSound() {
+        try {
+            if (ambientGain && ambientCtx) {
+                ambientGain.gain.setTargetAtTime(0.0001, ambientCtx.currentTime, 0.08);
+            }
+            if (ambientCtx) {
+                const ctxToClose = ambientCtx;
+                ambientCtx = null;
+                ambientGain = null;
+                setTimeout(() => ctxToClose.close().catch(() => { }), 250);
+            }
+        } catch {
+            // ignore
+        }
+    }
+
+    function createNoiseBuffer(ctx, brown) {
+        const bufferSize = ctx.sampleRate * 3;
+        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const output = buffer.getChannelData(0);
+        let lastOut = 0.0;
+        for (let i = 0; i < bufferSize; i++) {
+            const white = Math.random() * 2 - 1;
+            if (brown) {
+                output[i] = (lastOut + (0.02 * white)) / 1.02;
+                lastOut = output[i];
+                output[i] *= 3.2;
+            } else {
+                // Soft pink-ish approximation
+                output[i] = (lastOut * 0.85) + (white * 0.15);
+                lastOut = output[i];
+                output[i] *= 1.8;
+            }
+        }
+        return buffer;
+    }
+
+    function startAmbientSound(space, volume) {
+        stopAmbientSound();
+        if (!space || space === "None") return false;
+
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return false;
+            const ctx = new AudioCtx();
+            if (ctx.state === "suspended") {
+                ctx.resume().catch(() => { });
+            }
+
+            const vol = Math.max(0.01, Math.min(1.0, volume !== undefined ? volume : 0.35));
+            const master = ctx.createGain();
+            master.gain.setValueAtTime(0.0001, ctx.currentTime);
+
+            const useBrown = (space === "CoffeeShop" || space === "QuietNight");
+            const source = ctx.createBufferSource();
+            source.buffer = createNoiseBuffer(ctx, useBrown);
+            source.loop = true;
+
+            const filter = ctx.createBiquadFilter();
+            let targetGain = 0.06 * vol;
+
+            switch (space) {
+                case "RainyAfternoon":
+                    filter.type = "lowpass";
+                    filter.frequency.setValueAtTime(950, ctx.currentTime);
+                    targetGain = 0.11 * vol;
+                    break;
+                case "CoffeeShop":
+                    filter.type = "bandpass";
+                    filter.frequency.setValueAtTime(420, ctx.currentTime);
+                    filter.Q.setValueAtTime(0.7, ctx.currentTime);
+                    targetGain = 0.12 * vol;
+                    break;
+                case "Forest":
+                    filter.type = "bandpass";
+                    filter.frequency.setValueAtTime(620, ctx.currentTime);
+                    filter.Q.setValueAtTime(1.1, ctx.currentTime);
+                    targetGain = 0.09 * vol;
+                    const lfo = ctx.createOscillator();
+                    const lfoGain = ctx.createGain();
+                    lfo.frequency.setValueAtTime(0.14, ctx.currentTime);
+                    lfoGain.gain.setValueAtTime(220, ctx.currentTime);
+                    lfo.connect(lfoGain);
+                    lfoGain.connect(filter.frequency);
+                    lfo.start();
+                    break;
+                case "QuietNight":
+                    filter.type = "lowpass";
+                    filter.frequency.setValueAtTime(260, ctx.currentTime);
+                    targetGain = 0.08 * vol;
+                    break;
+                case "Library":
+                default:
+                    filter.type = "lowpass";
+                    filter.frequency.setValueAtTime(340, ctx.currentTime);
+                    targetGain = 0.045 * vol;
+                    break;
+            }
+
+            source.connect(filter);
+            filter.connect(master);
+            master.connect(ctx.destination);
+            source.start();
+
+            master.gain.setTargetAtTime(targetGain, ctx.currentTime, 0.35);
+
+            ambientCtx = ctx;
+            ambientGain = master;
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
     function openDialog(el) {
         if (!el || typeof el.showModal !== "function") return;
         if (!el.open) {
@@ -326,6 +479,8 @@ window.focal = (function () {
     return {
         applyTheme,
         getTheme,
+        getBrowserTimeZone,
+        unlockAudio,
         toggleFullscreen,
         isFullscreen,
         requestNotificationPermission,
@@ -334,6 +489,8 @@ window.focal = (function () {
         playCompletionChime,
         playCompletionSound,
         stopCompletionSound,
+        startAmbientSound,
+        stopAmbientSound,
         saveCustomAudioFromInput,
         getCustomAudioName,
         clearCustomAudio,
