@@ -19,6 +19,7 @@ public sealed class UserPreferencesDto
     public ThemeMode ThemeMode { get; set; } = ThemeMode.Dark;
     public bool EnableBrowserNotifications { get; set; }
     public bool EnableSoundCues { get; set; } = true;
+    public string CompletionSound { get; set; } = "WarmPiano";
     public bool EnableStretchReminders { get; set; } = true;
     public bool EnableHydrationReminders { get; set; } = true;
     public bool HasCompletedOnboarding { get; set; }
@@ -59,6 +60,10 @@ public sealed class UpdatePreferencesRequest
     public ThemeMode ThemeMode { get; set; } = ThemeMode.Dark;
     public bool EnableBrowserNotifications { get; set; }
     public bool EnableSoundCues { get; set; } = true;
+
+    [Required, StringLength(40)]
+    public string CompletionSound { get; set; } = "WarmPiano";
+
     public bool EnableStretchReminders { get; set; } = true;
     public bool EnableHydrationReminders { get; set; } = true;
 }

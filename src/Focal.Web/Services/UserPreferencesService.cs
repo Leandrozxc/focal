@@ -186,6 +186,7 @@ public sealed class UserPreferencesService : IUserPreferencesService
         prefs.ThemeMode = request.ThemeMode;
         prefs.EnableBrowserNotifications = request.EnableBrowserNotifications;
         prefs.EnableSoundCues = request.EnableSoundCues;
+        prefs.CompletionSound = string.IsNullOrWhiteSpace(request.CompletionSound) ? "WarmPiano" : request.CompletionSound.Trim();
         prefs.EnableStretchReminders = request.EnableStretchReminders;
         prefs.EnableHydrationReminders = request.EnableHydrationReminders;
         prefs.UpdatedAtUtc = DateTime.UtcNow;
@@ -207,6 +208,7 @@ public sealed class UserPreferencesService : IUserPreferencesService
         ThemeMode = prefs.ThemeMode,
         EnableBrowserNotifications = prefs.EnableBrowserNotifications,
         EnableSoundCues = prefs.EnableSoundCues,
+        CompletionSound = prefs.CompletionSound,
         EnableStretchReminders = prefs.EnableStretchReminders,
         EnableHydrationReminders = prefs.EnableHydrationReminders,
         HasCompletedOnboarding = hasCompletedOnboarding

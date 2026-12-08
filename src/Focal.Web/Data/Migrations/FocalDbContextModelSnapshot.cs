@@ -302,6 +302,13 @@ namespace Focal.Web.Data.Migrations
                     b.Property<int>("AdaptationSensitivity")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("CompletionSound")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("WarmPiano");
+
                     b.Property<bool>("EnableBrowserNotifications")
                         .HasColumnType("INTEGER");
 

@@ -14,6 +14,7 @@ public sealed class UserPreferencesConfiguration : IEntityTypeConfiguration<User
         builder.Property(p => p.PreferredName).HasMaxLength(60);
         builder.Property(p => p.PrimaryStudyPurpose).IsRequired().HasMaxLength(80);
         builder.Property(p => p.StudyScheduleNote).HasMaxLength(160);
+        builder.Property(p => p.CompletionSound).IsRequired().HasMaxLength(40).HasDefaultValue("WarmPiano");
 
         builder.HasIndex(p => p.UserId).IsUnique();
 

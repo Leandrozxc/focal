@@ -1,7 +1,7 @@
 @page "/focus/active"
 @attribute [Authorize]
 @layout FocusLayout
-@implements IDisposable
+@implements IAsyncDisposable
 @inject ICurrentUserService CurrentUser
 @inject IFocusSessionService SessionService
 @inject IAdaptiveRecommendationService RecommendationService
@@ -25,9 +25,17 @@ else if (_completedSummary is not null)
             <span class="focal-brand-mark" aria-hidden="true"></span>
             <span>FOCAL</span>
         </span>
-        <button type="button" class="btn btn-ghost btn-sm" @onclick='() => Navigation.NavigateTo("/")'>
-            Return to Focus
-        </button>
+        <div class="row">
+            @if (_soundPlaying)
+            {
+                <button type="button" class="btn btn-secondary btn-sm" @onclick="StopSoundAsync">
+                    Stop Music
+                </button>
+            }
+            <button type="button" class="btn btn-ghost btn-sm" @onclick="ReturnToFocus">
+                Return to Focus
+            </button>
+        </div>
     </div>
 
     <main class="focus-shell-main">
@@ -37,7 +45,7 @@ else if (_completedSummary is not null)
                 <div class="stack-sm">
                     <StatusBadge Text="@(_completedSummary.Status == SessionStatus.Completed ? "Session Complete" : "Session Ended Early")"
                                  Variant="@(_completedSummary.Status == SessionStatus.Completed ? "success" : "warning")" />
-                    <h2 style="margin-top: var(--space-2);">
+                    <h2 class="mt-2">
                         @(_completedSummary.Status == SessionStatus.Completed ? "Well done." : "Session saved.")
                     </h2>
                     <p class="field-hint">
@@ -47,7 +55,7 @@ else if (_completedSummary is not null)
                 </div>
 
                 <div class="surface-subtle">
-                    <p class="field-hint" style="line-height: 1.55;">@_completedSummary.NextFocusSummary</p>
+                    <p class="field-hint prose-hint">@_completedSummary.NextFocusSummary</p>
                 </div>
 
                 @if (!string.IsNullOrWhiteSpace(_userId))
@@ -58,11 +66,11 @@ else if (_completedSummary is not null)
                 }
 
                 <div class="stack-sm">
-                    <button type="button" class="btn btn-primary" style="width: 100%;" @onclick="StartRecommendedBreakAsync" disabled="@_busy">
+                    <button type="button" class="btn btn-primary w-full" @onclick="StartRecommendedBreakAsync" disabled="@_busy">
                         Start @(_completedSummary.RecommendedNextBreakPhase == SessionPhase.LongBreak ? "Long" : "Short") Break (@_completedSummary.RecommendedNextBreakMinutes min)
                     </button>
-                    <button type="button" class="btn btn-secondary" style="width: 100%;" @onclick='() => Navigation.NavigateTo("/")'>
-                        Return to Study
+                    <button type="button" class="btn btn-secondary w-full" @onclick="ReturnToFocus">
+                        Return to Focus
                     </button>
                 </div>
             }
@@ -70,12 +78,12 @@ else if (_completedSummary is not null)
             {
                 <div class="stack-sm">
                     <StatusBadge Text="Break Complete" Variant="success" />
-                    <h2 style="margin-top: var(--space-2);">Ready to return?</h2>
+                    <h2 class="mt-2">Ready to return?</h2>
                     <p class="field-hint">Your break is finished. Head back when you're ready for your next focus interval.</p>
                 </div>
 
-                <button type="button" class="btn btn-primary" style="width: 100%;" @onclick='() => Navigation.NavigateTo("/")'>
-                    Return to Study
+                <button type="button" class="btn btn-primary w-full" @onclick="ReturnToFocus">
+                    Return to Focus
                 </button>
             }
         </div>
@@ -84,12 +92,12 @@ else if (_completedSummary is not null)
 else if (_session is null)
 {
     <main class="focus-shell-main">
-        <div style="width: 100%; max-width: 460px;">
+        <div class="centered-panel">
             <EmptyState Title="No active focus session"
                         Description="Start a recommended focus session from your Focus workspace to enter distraction-free mode.">
                 <Action>
-                    <button type="button" class="btn btn-primary" @onclick='() => Navigation.NavigateTo("/")'>
-                        Go to Focus
+                    <button type="button" class="btn btn-primary" @onclick="ReturnToFocus">
+                        Return to Focus
                     </button>
                 </Action>
             </EmptyState>
@@ -113,8 +121,8 @@ else
             }
             else
             {
-                <button type="button" class="btn btn-ghost btn-sm" @onclick="ReturnToStudyFromBreakAsync" disabled="@_busy">
-                    Return to Study
+                <button type="button" class="btn btn-ghost btn-sm" @onclick="ReturnToFocusFromBreakAsync" disabled="@_busy">
+                    Return to Focus
                 </button>
             }
         </div>
@@ -129,18 +137,31 @@ else
                 @if (!string.IsNullOrWhiteSpace(_session.SubjectName))
                 {
                     <strong>@_session.SubjectName</strong>
-                    <span aria-hidden="true">·</span>
+                    <span aria-hidden="true">&middot;</span>
                 }
                 <span>@_session.ObjectiveText</span>
             </div>
         }
 
-        <div class="focus-timer-display" aria-live="off">
-            @FormattedRemaining
-        </div>
-
-        <div class="focus-progress-track" role="progressbar" aria-valuenow="@CurrentProgressPercent" aria-valuemin="0" aria-valuemax="100">
-            <div class="focus-progress-fill" style="width: @($"{CurrentProgressPercent}%")"></div>
+        <div class="focus-ring-wrap"
+             role="progressbar"
+             aria-label="Session progress"
+             aria-valuenow="@CurrentProgressPercent"
+             aria-valuemin="0"
+             aria-valuemax="100">
+            <svg class="focus-ring-svg" viewBox="0 0 280 280" aria-hidden="true">
+                <circle class="focus-ring-track" cx="140" cy="140" r="130" />
+                <circle class="focus-ring-arc @RingStateClass"
+                        cx="140"
+                        cy="140"
+                        r="130"
+                        stroke-dasharray="@RingCircumferenceStr"
+                        stroke-dashoffset="@RingOffsetStr" />
+            </svg>
+            <div class="focus-ring-inner">
+                <div class="focus-ring-time" aria-live="off">@FormattedRemaining</div>
+                <div class="focus-ring-sub">@CurrentProgressPercent% complete</div>
+            </div>
         </div>
 
         <div class="focus-controls">
@@ -159,10 +180,15 @@ else
 
             @if (_session.Phase != SessionPhase.Focus)
             {
-                <button type="button" class="btn btn-primary btn-lg" @onclick="ReturnToStudyFromBreakAsync" disabled="@_busy">
-                    Return to Study
+                <button type="button" class="btn btn-primary btn-lg" @onclick="ReturnToFocusFromBreakAsync" disabled="@_busy">
+                    Return to Focus
                 </button>
             }
+        </div>
+
+        <div class="focus-shortcuts" aria-hidden="true">
+            <span><kbd class="kbd">Space</kbd> @(_session.Status == SessionStatus.Paused ? "Resume" : "Pause")</span>
+            <span><kbd class="kbd">F</kbd> Fullscreen</span>
         </div>
 
         @if (_session.Phase != SessionPhase.Focus)
@@ -183,11 +209,17 @@ else
 }
 
 @code {
+    private const double RingRadius = 130.0;
+    private static readonly double RingCircumference = 2.0 * Math.PI * RingRadius;
+    private static readonly string RingCircumferenceStr = RingCircumference.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+
     private bool _loading = true;
     private bool _busy;
     private bool _isFullscreen;
     private bool _showExitConfirm;
     private bool _completing;
+    private bool _shortcutsRegistered;
+    private bool _soundPlaying;
     private string? _userId;
     private string? _error;
 
@@ -197,6 +229,7 @@ else
 
     private PeriodicTimer? _uiTimer;
     private CancellationTokenSource? _cts;
+    private DotNetObjectReference<ActiveFocus>? _dotNetRef;
 
     private int CurrentElapsedSeconds
     {
@@ -221,12 +254,28 @@ else
         }
     }
 
-    private int CurrentProgressPercent
+    private double ExactProgressRatio
     {
         get
         {
             if (_session is null || _session.PlannedDurationMinutes <= 0) return 0;
-            return Math.Clamp((int)Math.Round((double)CurrentElapsedSeconds / (_session.PlannedDurationMinutes * 60) * 100), 0, 100);
+            return Math.Clamp((double)CurrentElapsedSeconds / (_session.PlannedDurationMinutes * 60), 0.0, 1.0);
+        }
+    }
+
+    private int CurrentProgressPercent => (int)Math.Round(ExactProgressRatio * 100);
+
+    private string RingOffsetStr =>
+        (RingCircumference * (1.0 - ExactProgressRatio)).ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+
+    private string RingStateClass
+    {
+        get
+        {
+            if (_session is null) return string.Empty;
+            var cls = _session.Phase != SessionPhase.Focus ? "is-break" : string.Empty;
+            if (_session.Status == SessionStatus.Paused) cls += " is-paused";
+            return cls.Trim();
         }
     }
 
@@ -279,6 +328,33 @@ else
         }
 
         StartDisplayLoop();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_shortcutsRegistered)
+        {
+            _shortcutsRegistered = true;
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("focal.registerFocusShortcuts", _dotNetRef);
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnShortcutTogglePauseAsync()
+    {
+        if (_session is null || _busy || _showExitConfirm) return;
+        if (_session.Status == SessionStatus.Paused) await ResumeAsync();
+        else await PauseAsync();
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public async Task OnShortcutToggleFullscreenAsync()
+    {
+        if (_session is null || _showExitConfirm) return;
+        await ToggleFullscreenAsync();
+        StateHasChanged();
     }
 
     private void StartDisplayLoop()
@@ -389,7 +465,7 @@ else
             {
                 if (_prefs.EnableSoundCues)
                 {
-                    await JS.InvokeVoidAsync("focal.playCompletionChime");
+                    _soundPlaying = await JS.InvokeAsync<bool>("focal.playCompletionSound", _prefs.CompletionSound);
                 }
                 if (_prefs.EnableBrowserNotifications)
                 {
@@ -416,9 +492,16 @@ else
         _completedSummary.NextFocusSummary = updated.Reason;
     }
 
+    private async Task StopSoundAsync()
+    {
+        _soundPlaying = false;
+        await JS.InvokeVoidAsync("focal.stopCompletionSound");
+    }
+
     private async Task StartRecommendedBreakAsync()
     {
         if (_completedSummary is null || string.IsNullOrWhiteSpace(_userId)) return;
+        await StopSoundAsync();
         _busy = true;
         _error = null;
 
@@ -439,7 +522,7 @@ else
         StartDisplayLoop();
     }
 
-    private async Task ReturnToStudyFromBreakAsync()
+    private async Task ReturnToFocusFromBreakAsync()
     {
         if (_session is not null && !string.IsNullOrWhiteSpace(_userId))
         {
@@ -449,7 +532,13 @@ else
         }
 
         StopDisplayLoop();
-        Navigation.NavigateTo("/");
+        Navigation.NavigateTo("/", replace: true);
+    }
+
+    private async Task ReturnToFocus()
+    {
+        await StopSoundAsync();
+        Navigation.NavigateTo("/", replace: true);
     }
 
     private async Task ToggleFullscreenAsync()
@@ -464,8 +553,21 @@ else
         return mins > 0 ? $"{mins}m {secs:D2}s" : $"{secs}s";
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         StopDisplayLoop();
+        if (_shortcutsRegistered)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("focal.unregisterFocusShortcuts");
+                await JS.InvokeVoidAsync("focal.stopCompletionSound");
+            }
+            catch
+            {
+                // Circuit may already be disconnected.
+            }
+        }
+        _dotNetRef?.Dispose();
     }
 }

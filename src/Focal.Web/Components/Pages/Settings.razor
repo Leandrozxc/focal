@@ -23,6 +23,7 @@ else
 {
     <EditForm Model="_model" OnValidSubmit="SaveAsync" class="stack-lg">
         <DataAnnotationsValidator />
+        <ValidationSummary class="banner banner-error validation-summary" />
 
         <ErrorBanner Message="@_error" OnDismiss="() => _error = null" />
 
@@ -41,6 +42,7 @@ else
                 <div class="field">
                     <label class="field-label" for="pref-name">Preferred Name</label>
                     <InputText id="pref-name" class="input" @bind-Value="_model.PreferredName" maxlength="60" />
+                    <ValidationMessage For="() => _model.PreferredName" class="field-error" />
                 </div>
                 <div class="field">
                     <label class="field-label" for="pref-purpose">Primary Study Purpose</label>
@@ -51,12 +53,14 @@ else
                         <option value="Reading & Research">Reading &amp; Research</option>
                         <option value="Writing & Assignments">Writing &amp; Assignments</option>
                     </InputSelect>
+                    <ValidationMessage For="() => _model.PrimaryStudyPurpose" class="field-error" />
                 </div>
             </div>
 
             <div class="field">
                 <label class="field-label" for="pref-schedule">Study Schedule Note <span class="field-hint">(optional)</span></label>
                 <InputText id="pref-schedule" class="input" @bind-Value="_model.StudyScheduleNote" placeholder="e.g., Mornings 8–10 AM, Weeknights 7–9 PM" maxlength="160" />
+                <ValidationMessage For="() => _model.StudyScheduleNote" class="field-error" />
             </div>
 
             <div class="row-between" style="padding-top: var(--space-2);">
@@ -78,26 +82,32 @@ else
                 <div class="field">
                     <label class="field-label" for="pref-focus">Preferred Focus (min)</label>
                     <InputNumber id="pref-focus" class="input tabular-nums" @bind-Value="_model.PreferredFocusMinutes" />
+                    <ValidationMessage For="() => _model.PreferredFocusMinutes" class="field-error" />
                 </div>
                 <div class="field">
                     <label class="field-label" for="pref-break">Short Break (min)</label>
                     <InputNumber id="pref-break" class="input tabular-nums" @bind-Value="_model.PreferredBreakMinutes" />
+                    <ValidationMessage For="() => _model.PreferredBreakMinutes" class="field-error" />
                 </div>
                 <div class="field">
                     <label class="field-label" for="min-focus">Minimum Bound (min)</label>
                     <InputNumber id="min-focus" class="input tabular-nums" @bind-Value="_model.MinFocusMinutes" />
+                    <ValidationMessage For="() => _model.MinFocusMinutes" class="field-error" />
                 </div>
                 <div class="field">
                     <label class="field-label" for="max-focus">Maximum Bound (min)</label>
                     <InputNumber id="max-focus" class="input tabular-nums" @bind-Value="_model.MaxFocusMinutes" />
+                    <ValidationMessage For="() => _model.MaxFocusMinutes" class="field-error" />
                 </div>
                 <div class="field">
                     <label class="field-label" for="long-break">Long Break (min)</label>
                     <InputNumber id="long-break" class="input tabular-nums" @bind-Value="_model.LongBreakMinutes" />
+                    <ValidationMessage For="() => _model.LongBreakMinutes" class="field-error" />
                 </div>
                 <div class="field">
                     <label class="field-label" for="sessions-long">Sessions Before Long Break</label>
                     <InputNumber id="sessions-long" class="input tabular-nums" @bind-Value="_model.SessionsBeforeLongBreak" />
+                    <ValidationMessage For="() => _model.SessionsBeforeLongBreak" class="field-error" />
                 </div>
             </div>
         </section>
@@ -162,16 +172,77 @@ else
 
             <div class="toggle-row">
                 <div>
-                    <div class="toggle-title">Completion Sound Chime</div>
-                    <div class="toggle-desc">Play a subtle audio chime when a focus session or break finishes.</div>
+                    <div class="toggle-title">Completion Music &amp; Sound</div>
+                    <div class="toggle-desc">Play a melody or your own audio file when a focus session or break finishes.</div>
                 </div>
                 <button type="button"
                         class="switch"
                         role="switch"
                         aria-checked="@(_model.EnableSoundCues ? "true" : "false")"
-                        aria-label="Completion Sound Chime"
+                        aria-label="Completion Music and Sound"
                         @onclick="() => _model.EnableSoundCues = !_model.EnableSoundCues"></button>
             </div>
+
+            @if (_model.EnableSoundCues)
+            {
+                <div class="surface-subtle stack-md">
+                    <div class="row-between row-wrap">
+                        <div class="field flex-1-min">
+                            <label class="field-label" for="completion-sound">Completion Sound</label>
+                            <InputSelect id="completion-sound" class="select" @bind-Value="_model.CompletionSound">
+                                <option value="WarmPiano">Warm Piano (Soft Cmaj7 arpeggio)</option>
+                                <option value="LofiMelody">Lo-fi Melody (6-note rhodes phrase)</option>
+                                <option value="ZenBowl">Zen Bowl (Resonant singing bowl)</option>
+                                <option value="BrightBell">Bright Bell (Uplifting triad)</option>
+                                <option value="GentleChime">Gentle Chime (Minimal 2-note bell)</option>
+                                <option value="Custom">Custom Audio File (from your device)</option>
+                            </InputSelect>
+                        </div>
+
+                        <div class="row shrink-0" style="align-self: flex-end;">
+                            <button type="button" class="btn btn-secondary btn-sm" @onclick="PreviewSoundAsync">
+                                Preview
+                            </button>
+                            <button type="button" class="btn btn-ghost btn-sm" @onclick="StopSoundAsync">
+                                Stop
+                            </button>
+                        </div>
+                    </div>
+
+                    @if (_model.CompletionSound == "Custom")
+                    {
+                        <div class="stack-sm">
+                            <label class="field-label" for="custom-audio-input">Choose Audio File (MP3, WAV, OGG, M4A · max 15 MB)</label>
+                            <div class="row-wrap">
+                                <input id="custom-audio-input"
+                                       @ref="_customAudioInput"
+                                       type="file"
+                                       accept="audio/*"
+                                       class="input flex-1-min"
+                                       @onchange="UploadCustomAudioAsync" />
+                                @if (!string.IsNullOrWhiteSpace(_customAudioName))
+                                {
+                                    <button type="button" class="btn btn-ghost btn-sm" @onclick="ClearCustomAudioAsync">
+                                        Remove
+                                    </button>
+                                }
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(_customAudioName))
+                            {
+                                <span class="field-hint">Saved locally on this browser: <strong>@_customAudioName</strong></span>
+                            }
+                            else
+                            {
+                                <span class="field-hint">Stored privately in your browser (never uploaded to external servers). Falls back to Warm Piano if no file is selected.</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(_customAudioError))
+                            {
+                                <span class="field-error">@_customAudioError</span>
+                            }
+                        </div>
+                    }
+                </div>
+            }
 
             <div class="toggle-row">
                 <div>
@@ -234,7 +305,17 @@ else
     private string? _error;
     private string? _savedMessage;
     private string _notificationStatus = "checking...";
+    private string _customAudioName = string.Empty;
+    private string? _customAudioError;
+    private ElementReference _customAudioInput;
     private UpdatePreferencesRequest _model = new();
+
+    private sealed class AudioUploadResult
+    {
+        public bool Ok { get; set; }
+        public string? Name { get; set; }
+        public string? Error { get; set; }
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -261,6 +342,7 @@ else
                     ThemeMode = p.ThemeMode,
                     EnableBrowserNotifications = p.EnableBrowserNotifications,
                     EnableSoundCues = p.EnableSoundCues,
+                    CompletionSound = p.CompletionSound,
                     EnableStretchReminders = p.EnableStretchReminders,
                     EnableHydrationReminders = p.EnableHydrationReminders
                 };
@@ -278,8 +360,41 @@ else
         if (firstRender)
         {
             _notificationStatus = await JS.InvokeAsync<string>("focal.getNotificationPermission");
+            _customAudioName = await JS.InvokeAsync<string>("focal.getCustomAudioName");
             StateHasChanged();
         }
+    }
+
+    private async Task PreviewSoundAsync()
+    {
+        _customAudioError = null;
+        await JS.InvokeAsync<bool>("focal.playCompletionSound", _model.CompletionSound);
+    }
+
+    private async Task StopSoundAsync()
+    {
+        await JS.InvokeVoidAsync("focal.stopCompletionSound");
+    }
+
+    private async Task UploadCustomAudioAsync()
+    {
+        _customAudioError = null;
+        var res = await JS.InvokeAsync<AudioUploadResult>("focal.saveCustomAudioFromInput", _customAudioInput);
+        if (res is { Ok: true })
+        {
+            _customAudioName = res.Name ?? "Custom track";
+            _model.CompletionSound = "Custom";
+        }
+        else
+        {
+            _customAudioError = res?.Error ?? "Could not save audio file.";
+        }
+    }
+
+    private async Task ClearCustomAudioAsync()
+    {
+        await JS.InvokeVoidAsync("focal.clearCustomAudio");
+        _customAudioName = string.Empty;
     }
 
     private async Task SetThemeAsync(ThemeMode mode)

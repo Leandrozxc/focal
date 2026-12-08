@@ -201,6 +201,7 @@
                     ThemeMode = p.ThemeMode,
                     EnableBrowserNotifications = p.EnableBrowserNotifications,
                     EnableSoundCues = p.EnableSoundCues,
+                    CompletionSound = p.CompletionSound,
                     EnableStretchReminders = p.EnableStretchReminders,
                     EnableHydrationReminders = p.EnableHydrationReminders
                 };
@@ -255,20 +256,20 @@
             return;
         }
 
-        Navigation.NavigateTo("/");
+        Navigation.NavigateTo("/", replace: true);
     }
 
     private async Task SkipAsync()
     {
         if (string.IsNullOrWhiteSpace(_userId))
         {
-            Navigation.NavigateTo("/");
+            Navigation.NavigateTo("/", replace: true);
             return;
         }
 
         _saving = true;
         await PreferencesService.CompleteOnboardingAsync(_userId, null, skipped: true);
         _saving = false;
-        Navigation.NavigateTo("/");
+        Navigation.NavigateTo("/", replace: true);
     }
 }

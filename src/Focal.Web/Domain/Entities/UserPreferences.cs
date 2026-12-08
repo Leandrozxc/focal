@@ -26,6 +26,7 @@ public class UserPreferences
 
     public bool EnableBrowserNotifications { get; set; }
     public bool EnableSoundCues { get; set; } = true;
+    public string CompletionSound { get; set; } = "WarmPiano";
     public bool EnableStretchReminders { get; set; } = true;
     public bool EnableHydrationReminders { get; set; } = true;
 

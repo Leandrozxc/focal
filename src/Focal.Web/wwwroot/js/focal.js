@@ -1,6 +1,15 @@
-// FOCAL minimal browser interop: theme, fullscreen, and optional notifications.
+// FOCAL minimal browser interop: theme, fullscreen, notifications, dialog, shortcuts, and completion audio.
 window.focal = (function () {
     const THEME_KEY = "focal-theme";
+    const AUDIO_DB_NAME = "focal-audio-db";
+    const AUDIO_STORE = "tracks";
+    const CUSTOM_TRACK_KEY = "custom-completion";
+
+    let activeAudioCtx = null;
+    let activeHtmlAudio = null;
+    let activeObjectUrl = null;
+    let lastFocusedBeforeDialog = null;
+    let shortcutHandler = null;
 
     function resolveTheme(mode) {
         if (mode === "light" || mode === "dark") {
@@ -65,29 +74,252 @@ window.focal = (function () {
         }
     }
 
-    function playCompletionChime() {
-        try {
-            const AudioCtx = window.AudioContext || window.webkitAudioContext;
-            if (!AudioCtx) return;
-            const ctx = new AudioCtx();
-            const now = ctx.currentTime;
+    // --- IndexedDB storage for user-selected custom audio file ---
+    function openAudioDb() {
+        return new Promise((resolve, reject) => {
+            if (!window.indexedDB) {
+                reject(new Error("IndexedDB not supported"));
+                return;
+            }
+            const req = indexedDB.open(AUDIO_DB_NAME, 1);
+            req.onupgradeneeded = () => {
+                const db = req.result;
+                if (!db.objectStoreNames.contains(AUDIO_STORE)) {
+                    db.createObjectStore(AUDIO_STORE);
+                }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+        });
+    }
 
-            const notes = [523.25, 659.25]; // Calm C5 -> E5 soft interval
-            notes.forEach((freq, idx) => {
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
-                osc.type = "sine";
-                osc.frequency.setValueAtTime(freq, now + idx * 0.18);
-                gain.gain.setValueAtTime(0.001, now + idx * 0.18);
-                gain.gain.exponentialRampToValueAtTime(0.08, now + idx * 0.18 + 0.04);
-                gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.18 + 0.65);
-                osc.connect(gain);
-                gain.connect(ctx.destination);
-                osc.start(now + idx * 0.18);
-                osc.stop(now + idx * 0.18 + 0.7);
+    async function saveCustomAudioFromInput(inputEl) {
+        if (!inputEl || !inputEl.files || inputEl.files.length === 0) {
+            return { ok: false, error: "No audio file selected." };
+        }
+        const file = inputEl.files[0];
+        if (!file.type.startsWith("audio/")) {
+            return { ok: false, error: "Please select an audio file (MP3, WAV, OGG, or M4A)." };
+        }
+        if (file.size > 15 * 1024 * 1024) {
+            return { ok: false, error: "Audio file must be 15 MB or smaller." };
+        }
+
+        try {
+            const db = await openAudioDb();
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction(AUDIO_STORE, "readwrite");
+                tx.objectStore(AUDIO_STORE).put({ name: file.name, type: file.type, blob: file }, CUSTOM_TRACK_KEY);
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error);
             });
+            return { ok: true, name: file.name };
         } catch (e) {
-            // Audio playback may be blocked until user interaction; fail silently.
+            return { ok: false, error: "Could not save audio file in browser storage." };
+        }
+    }
+
+    async function getCustomAudioName() {
+        try {
+            const db = await openAudioDb();
+            return await new Promise((resolve) => {
+                const tx = db.transaction(AUDIO_STORE, "readonly");
+                const req = tx.objectStore(AUDIO_STORE).get(CUSTOM_TRACK_KEY);
+                req.onsuccess = () => resolve(req.result ? req.result.name : "");
+                req.onerror = () => resolve("");
+            });
+        } catch {
+            return "";
+        }
+    }
+
+    async function clearCustomAudio() {
+        stopCompletionSound();
+        try {
+            const db = await openAudioDb();
+            await new Promise((resolve) => {
+                const tx = db.transaction(AUDIO_STORE, "readwrite");
+                tx.objectStore(AUDIO_STORE).delete(CUSTOM_TRACK_KEY);
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => resolve();
+            });
+        } catch {
+            // ignore
+        }
+    }
+
+    // --- Audio Playback & Synthesized Melodies ---
+    function stopCompletionSound() {
+        try {
+            if (activeHtmlAudio) {
+                activeHtmlAudio.pause();
+                activeHtmlAudio.currentTime = 0;
+                activeHtmlAudio = null;
+            }
+            if (activeObjectUrl) {
+                URL.revokeObjectURL(activeObjectUrl);
+                activeObjectUrl = null;
+            }
+            if (activeAudioCtx) {
+                activeAudioCtx.close().catch(() => { });
+                activeAudioCtx = null;
+            }
+        } catch {
+            // ignore
+        }
+    }
+
+    function playSynthNotes(notes, waveType, masterGain) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return false;
+
+        const ctx = new AudioCtx();
+        activeAudioCtx = ctx;
+        const now = ctx.currentTime + 0.02;
+
+        notes.forEach((n) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = n.type || waveType || "sine";
+            osc.frequency.setValueAtTime(n.freq, now + n.at);
+
+            const peak = (n.vol !== undefined ? n.vol : 1) * (masterGain || 0.09);
+            const attack = n.attack || 0.03;
+            const dur = n.dur || 0.9;
+
+            gain.gain.setValueAtTime(0.0001, now + n.at);
+            gain.gain.exponentialRampToValueAtTime(peak, now + n.at + attack);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + n.at + dur);
+
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + n.at);
+            osc.stop(now + n.at + dur + 0.05);
+        });
+        return true;
+    }
+
+    async function playCompletionSound(preset) {
+        stopCompletionSound();
+        const choice = preset || "WarmPiano";
+
+        if (choice === "Custom") {
+            try {
+                const db = await openAudioDb();
+                const record = await new Promise((resolve) => {
+                    const tx = db.transaction(AUDIO_STORE, "readonly");
+                    const req = tx.objectStore(AUDIO_STORE).get(CUSTOM_TRACK_KEY);
+                    req.onsuccess = () => resolve(req.result || null);
+                    req.onerror = () => resolve(null);
+                });
+
+                if (record && record.blob) {
+                    activeObjectUrl = URL.createObjectURL(record.blob);
+                    activeHtmlAudio = new Audio(activeObjectUrl);
+                    activeHtmlAudio.volume = 0.75;
+                    await activeHtmlAudio.play();
+                    return true;
+                }
+            } catch {
+                // Fallback to WarmPiano if custom file is missing or blocked
+            }
+        }
+
+        try {
+            switch (choice) {
+                case "GentleChime":
+                    return playSynthNotes([
+                        { freq: 523.25, at: 0.0, dur: 0.85 },
+                        { freq: 659.25, at: 0.22, dur: 1.1 }
+                    ], "sine", 0.09);
+
+                case "LofiMelody":
+                    return playSynthNotes([
+                        { freq: 349.23, at: 0.00, dur: 0.85, type: "triangle" }, // F4
+                        { freq: 440.00, at: 0.26, dur: 0.85, type: "triangle" }, // A4
+                        { freq: 523.25, at: 0.52, dur: 0.95, type: "triangle" }, // C5
+                        { freq: 659.25, at: 0.82, dur: 1.10, type: "sine" },     // E5
+                        { freq: 587.33, at: 1.20, dur: 0.90, type: "triangle" }, // D5
+                        { freq: 523.25, at: 1.52, dur: 1.60, type: "sine" }      // C5
+                    ], "triangle", 0.08);
+
+                case "ZenBowl":
+                    return playSynthNotes([
+                        { freq: 220.0, at: 0.0, dur: 3.2, attack: 0.12, vol: 1.0, type: "sine" },
+                        { freq: 221.6, at: 0.0, dur: 3.2, attack: 0.12, vol: 0.7, type: "sine" },
+                        { freq: 440.0, at: 0.05, dur: 2.4, attack: 0.10, vol: 0.35, type: "sine" },
+                        { freq: 659.25, at: 0.1, dur: 1.8, attack: 0.08, vol: 0.18, type: "sine" }
+                    ], "sine", 0.09);
+
+                case "BrightBell":
+                    return playSynthNotes([
+                        { freq: 392.00, at: 0.00, dur: 0.75 }, // G4
+                        { freq: 493.88, at: 0.16, dur: 0.80 }, // B4
+                        { freq: 587.33, at: 0.32, dur: 0.90 }, // D5
+                        { freq: 783.99, at: 0.50, dur: 1.45 }  // G5
+                    ], "sine", 0.09);
+
+                case "WarmPiano":
+                default:
+                    return playSynthNotes([
+                        { freq: 261.63, at: 0.00, dur: 1.6, type: "triangle", vol: 0.8 }, // C4
+                        { freq: 329.63, at: 0.18, dur: 1.5, type: "triangle", vol: 0.85 }, // E4
+                        { freq: 392.00, at: 0.36, dur: 1.5, type: "sine", vol: 0.9 },     // G4
+                        { freq: 493.88, at: 0.54, dur: 1.6, type: "sine", vol: 0.9 },     // B4
+                        { freq: 587.33, at: 0.76, dur: 1.9, type: "sine", vol: 1.0 }      // D5
+                    ], "triangle", 0.08);
+            }
+        } catch {
+            return false;
+        }
+    }
+
+    function playCompletionChime() {
+        return playCompletionSound("GentleChime");
+    }
+
+    function openDialog(el) {
+        if (!el || typeof el.showModal !== "function") return;
+        if (!el.open) {
+            lastFocusedBeforeDialog = document.activeElement;
+            el.showModal();
+        }
+    }
+
+    function closeDialog(el) {
+        if (!el || typeof el.close !== "function") return;
+        if (el.open) {
+            el.close();
+        }
+        if (lastFocusedBeforeDialog && typeof lastFocusedBeforeDialog.focus === "function") {
+            lastFocusedBeforeDialog.focus();
+            lastFocusedBeforeDialog = null;
+        }
+    }
+
+    function registerFocusShortcuts(dotNetRef) {
+        unregisterFocusShortcuts();
+        shortcutHandler = function (e) {
+            if (e.metaKey || e.ctrlKey || e.altKey) return;
+            const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+            if (tag === "input" || tag === "textarea" || tag === "select" || tag === "button") return;
+            if (document.querySelector("dialog[open]")) return;
+
+            if (e.code === "Space") {
+                e.preventDefault();
+                dotNetRef.invokeMethodAsync("OnShortcutTogglePauseAsync");
+            } else if (e.key === "f" || e.key === "F") {
+                e.preventDefault();
+                dotNetRef.invokeMethodAsync("OnShortcutToggleFullscreenAsync");
+            }
+        };
+        window.addEventListener("keydown", shortcutHandler);
+    }
+
+    function unregisterFocusShortcuts() {
+        if (shortcutHandler) {
+            window.removeEventListener("keydown", shortcutHandler);
+            shortcutHandler = null;
         }
     }
 
@@ -99,6 +331,15 @@ window.focal = (function () {
         requestNotificationPermission,
         getNotificationPermission,
         showNotification,
-        playCompletionChime
+        playCompletionChime,
+        playCompletionSound,
+        stopCompletionSound,
+        saveCustomAudioFromInput,
+        getCustomAudioName,
+        clearCustomAudio,
+        openDialog,
+        closeDialog,
+        registerFocusShortcuts,
+        unregisterFocusShortcuts
     };
 })();
