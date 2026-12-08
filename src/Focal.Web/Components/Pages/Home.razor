@@ -19,8 +19,8 @@ else
 
     @if (_activeSession is not null)
     {
-        <div class="banner banner-info" style="margin-bottom: var(--space-6);">
-            <div class="stack-sm" style="gap: 2px;">
+        <div class="banner banner-info mb-6">
+            <div class="stack-sm gap-1">
                 <strong>
                     @(_activeSession.Phase == SessionPhase.Focus ? "Focus session in progress" : "Break in progress")
                     (@(_activeSession.Status == SessionStatus.Paused ? "Paused" : "Active"))
@@ -79,7 +79,7 @@ else
 
         @if (_isOverridden)
         {
-            <div style="margin-top: -1rem; margin-bottom: var(--space-5);">
+            <div class="reset-override-wrap">
                 <button type="button" class="btn btn-ghost btn-sm" @onclick="ResetToRecommended">
                     Reset to @_recommendedMinutes min
                 </button>
@@ -183,7 +183,7 @@ else
             var p = prefsRes.Value;
             if (!p.HasCompletedOnboarding)
             {
-                Navigation.NavigateTo("/onboarding");
+                Navigation.NavigateTo("/onboarding", replace: true);
                 return;
             }
 

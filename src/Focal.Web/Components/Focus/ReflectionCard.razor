@@ -2,7 +2,7 @@
 
 <div class="surface-subtle stack-md">
     <div class="row-between">
-        <div class="section-label" style="margin-bottom: 0;">Quick Reflection <span style="text-transform: none; font-weight: 400;">(optional)</span></div>
+        <div class="section-label mb-0">Quick Reflection</div>
         @if (_submitted)
         {
             <StatusBadge Text="Saved" Variant="success" />
@@ -57,33 +57,32 @@
 
         <div class="field">
             <span class="field-label">3. Did you experience interruptions?</span>
-            <div class="segmented" style="width: 100%;" role="group" aria-label="Interruptions">
-                <button type="button" style="flex:1;" class="segmented-item @(_request.InterruptionLevel == InterruptionLevel.None ? "active" : "")" @onclick="() => _request.InterruptionLevel = InterruptionLevel.None">None</button>
-                <button type="button" style="flex:1;" class="segmented-item @(_request.InterruptionLevel == InterruptionLevel.Few ? "active" : "")" @onclick="() => _request.InterruptionLevel = InterruptionLevel.Few">A few</button>
-                <button type="button" style="flex:1;" class="segmented-item @(_request.InterruptionLevel == InterruptionLevel.Many ? "active" : "")" @onclick="() => _request.InterruptionLevel = InterruptionLevel.Many">Many</button>
+            <div class="segmented segmented-full" role="group" aria-label="Interruptions">
+                <button type="button" class="segmented-item @(_request.InterruptionLevel == InterruptionLevel.None ? "active" : "")" @onclick="() => _request.InterruptionLevel = InterruptionLevel.None">None</button>
+                <button type="button" class="segmented-item @(_request.InterruptionLevel == InterruptionLevel.Few ? "active" : "")" @onclick="() => _request.InterruptionLevel = InterruptionLevel.Few">A few</button>
+                <button type="button" class="segmented-item @(_request.InterruptionLevel == InterruptionLevel.Many ? "active" : "")" @onclick="() => _request.InterruptionLevel = InterruptionLevel.Many">Many</button>
             </div>
         </div>
 
         <div class="field">
             <span class="field-label">4. Next session length preference?</span>
-            <div class="segmented" style="width: 100%;" role="group" aria-label="Duration preference">
-                <button type="button" style="flex:1;" class="segmented-item @(_request.DurationPreference == DurationPreference.Shorter ? "active" : "")" @onclick="() => _request.DurationPreference = DurationPreference.Shorter">Shorter</button>
-                <button type="button" style="flex:1;" class="segmented-item @(_request.DurationPreference == DurationPreference.JustRight ? "active" : "")" @onclick="() => _request.DurationPreference = DurationPreference.JustRight">Just Right</button>
-                <button type="button" style="flex:1;" class="segmented-item @(_request.DurationPreference == DurationPreference.Longer ? "active" : "")" @onclick="() => _request.DurationPreference = DurationPreference.Longer">Longer</button>
+            <div class="segmented segmented-full" role="group" aria-label="Duration preference">
+                <button type="button" class="segmented-item @(_request.DurationPreference == DurationPreference.Shorter ? "active" : "")" @onclick="() => _request.DurationPreference = DurationPreference.Shorter">Shorter</button>
+                <button type="button" class="segmented-item @(_request.DurationPreference == DurationPreference.JustRight ? "active" : "")" @onclick="() => _request.DurationPreference = DurationPreference.JustRight">Just Right</button>
+                <button type="button" class="segmented-item @(_request.DurationPreference == DurationPreference.Longer ? "active" : "")" @onclick="() => _request.DurationPreference = DurationPreference.Longer">Longer</button>
             </div>
         </div>
 
         <div class="field">
             <label class="field-label" for="reflection-notes">Notes <span class="field-hint">(optional)</span></label>
             <textarea id="reflection-notes"
-                      class="textarea"
-                      style="min-height: 64px;"
+                      class="textarea textarea-compact"
                       @bind="_request.Notes"
                       maxlength="500"
                       placeholder="What helped or got in the way?"></textarea>
         </div>
 
-        <div class="row" style="justify-content: flex-end;">
+        <div class="row justify-end">
             <button type="button" class="btn btn-primary btn-sm" @onclick="SubmitAsync" disabled="@_saving">
                 @(_saving ? "Saving..." : "Save Reflection")
             </button>

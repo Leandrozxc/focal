@@ -41,7 +41,7 @@ else
         @if (_showSubjects)
         {
             <section class="surface stack-md">
-                <div class="section-label" style="margin-bottom: 0;">Subjects</div>
+                <div class="section-label mb-0">Subjects</div>
                 <p class="field-hint">Group study tasks and sessions by subject. Removing a subject keeps its existing tasks.</p>
 
                 <div class="row">
@@ -64,13 +64,13 @@ else
                     <div class="row-wrap">
                         @foreach (var sub in _subjects)
                         {
-                            <span class="badge" style="padding: 0.3rem 0.65rem;">
+                            <span class="badge">
                                 <span>@sub.Name</span>
                                 <button type="button"
-                                        style="border:none; background:none; cursor:pointer; color:var(--text-muted); padding:0 0 0 4px;"
+                                        class="chip-dismiss"
                                         title="Remove @sub.Name"
                                         aria-label="Remove @sub.Name"
-                                        @onclick="() => DeleteSubjectAsync(sub.Id)">
+                                        @onclick="() => RequestDeleteSubject(sub)">
                                     &times;
                                 </button>
                             </span>
@@ -83,7 +83,7 @@ else
         @if (_showTaskForm)
         {
             <section class="surface stack-md">
-                <div class="section-label" style="margin-bottom: 0;">
+                <div class="section-label mb-0">
                     @(_editingTaskId.HasValue ? "Edit Study Task" : "Add Study Task")
                 </div>
 
@@ -95,6 +95,10 @@ else
                            @bind="_formTitle"
                            placeholder="e.g., Review Chapter 4 lecture notes"
                            maxlength="140" />
+                    @if (!string.IsNullOrWhiteSpace(_titleValidationError))
+                    {
+                        <span class="field-error">@_titleValidationError</span>
+                    }
                 </div>
 
                 <div class="form-grid-2">
@@ -131,7 +135,7 @@ else
                     </div>
                 </div>
 
-                <div class="row" style="justify-content: flex-end;">
+                <div class="row justify-end">
                     <button type="button" class="btn btn-ghost" @onclick="CloseTaskForm">Cancel</button>
                     <button type="button" class="btn btn-primary" @onclick="SaveTaskAsync" disabled="@_saving">
                         @(_saving ? "Saving..." : (_editingTaskId.HasValue ? "Save Changes" : "Add Task"))
@@ -140,7 +144,7 @@ else
             </section>
         }
 
-        <div class="row-between" style="flex-wrap: wrap;">
+        <div class="row-between row-wrap">
             <div class="row-wrap">
                 <div class="segmented" role="tablist" aria-label="Filter tasks by status">
                     <button type="button" class="segmented-item @(_statusFilter == "open" ? "active" : "")" @onclick='() => SetStatusFilterAsync("open")'>Open</button>
@@ -150,7 +154,7 @@ else
 
                 @if (_subjects.Count > 0)
                 {
-                    <select class="select" style="width: auto; min-width: 150px;" value="@_subjectFilter" @onchange="OnSubjectFilterChangedAsync" aria-label="Filter by subject">
+                    <select class="select select-auto" value="@_subjectFilter" @onchange="OnSubjectFilterChangedAsync" aria-label="Filter by subject">
                         <option value="">All subjects</option>
                         @foreach (var sub in _subjects)
                         {
@@ -178,15 +182,17 @@ else
                 @foreach (var task in _tasks)
                 {
                     <div class="list-row">
-                        <div class="row" style="min-width: 0; flex: 1; align-items: flex-start;">
-                            <input type="checkbox"
-                                   style="margin-top: 4px;"
-                                   checked="@task.IsCompleted"
-                                   @onchange="() => ToggleTaskAsync(task)"
-                                   aria-label="Toggle completion for @task.Title" />
+                        <div class="row flex-1-min align-start">
+                            <label class="focal-checkbox-wrap">
+                                <input type="checkbox"
+                                       class="focal-checkbox"
+                                       checked="@task.IsCompleted"
+                                       @onchange="() => ToggleTaskAsync(task)"
+                                       aria-label="Toggle completion for @task.Title" />
+                            </label>
 
-                            <div class="stack-sm" style="gap: 4px; min-width: 0;">
-                                <span style="@(task.IsCompleted ? "text-decoration: line-through; color: var(--text-muted);" : "font-weight: 500;")">
+                            <div class="stack-sm gap-1 flex-1-min">
+                                <span class="@(task.IsCompleted ? "task-title-done" : "task-title-open")">
                                     @task.Title
                                 </span>
 
@@ -210,7 +216,7 @@ else
                             </div>
                         </div>
 
-                        <div class="row" style="flex-shrink: 0;">
+                        <div class="row shrink-0">
                             @if (!task.IsCompleted)
                             {
                                 <button type="button" class="btn btn-secondary btn-sm" @onclick="() => StartFocusFromTaskAsync(task)" disabled="@_saving">
@@ -220,7 +226,7 @@ else
                             <button type="button" class="btn btn-ghost btn-sm" @onclick="() => BeginEdit(task)">
                                 Edit
                             </button>
-                            <button type="button" class="btn btn-ghost btn-sm" @onclick="() => DeleteTaskAsync(task.Id)">
+                            <button type="button" class="btn btn-ghost btn-sm" @onclick="() => RequestDeleteTask(task)">
                                 Delete
                             </button>
                         </div>
@@ -229,6 +235,24 @@ else
             </div>
         }
     </div>
+
+    <ConfirmDialog IsOpen="@(_pendingDeleteTask is not null)"
+                   Title="Delete study task?"
+                   Message="@(_pendingDeleteTask is not null ? $"Remove \"{_pendingDeleteTask.Title}\"? Past focus sessions linked to this task will remain in Study History." : null)"
+                   ConfirmText="Delete Task"
+                   CancelText="Cancel"
+                   IsDestructive="true"
+                   OnConfirm="ConfirmDeleteTaskAsync"
+                   OnCancel="() => _pendingDeleteTask = null" />
+
+    <ConfirmDialog IsOpen="@(_pendingDeleteSubject is not null)"
+                   Title="Remove subject?"
+                   Message="@(_pendingDeleteSubject is not null ? $"Remove \"{_pendingDeleteSubject.Name}\"? Existing tasks and focus history will be kept without this subject tag." : null)"
+                   ConfirmText="Remove Subject"
+                   CancelText="Cancel"
+                   IsDestructive="true"
+                   OnConfirm="ConfirmDeleteSubjectAsync"
+                   OnCancel="() => _pendingDeleteSubject = null" />
 }
 
 @code {
@@ -239,6 +263,7 @@ else
     private bool _hasActiveSessionConflict;
     private string? _userId;
     private string? _error;
+    private string? _titleValidationError;
 
     private string _statusFilter = "open";
     private int? _subjectFilter;
@@ -246,10 +271,11 @@ else
     private IReadOnlyList<StudyTaskDto> _tasks = Array.Empty<StudyTaskDto>();
     private IReadOnlyList<SubjectDto> _subjects = Array.Empty<SubjectDto>();
 
-    // Subject draft
+    private StudyTaskDto? _pendingDeleteTask;
+    private SubjectDto? _pendingDeleteSubject;
+
     private string _newSubjectName = string.Empty;
 
-    // Task form fields
     private int? _editingTaskId;
     private string _formTitle = string.Empty;
     private int? _formSubjectId;
@@ -303,6 +329,7 @@ else
         _formDueDate = null;
         _formNotes = string.Empty;
         _error = null;
+        _titleValidationError = null;
         _showTaskForm = true;
     }
 
@@ -315,6 +342,7 @@ else
         _formDueDate = task.DueDateUtc?.Date;
         _formNotes = task.Notes ?? string.Empty;
         _error = null;
+        _titleValidationError = null;
         _showTaskForm = true;
     }
 
@@ -322,6 +350,7 @@ else
     {
         _showTaskForm = false;
         _editingTaskId = null;
+        _titleValidationError = null;
     }
 
     private async Task SaveTaskAsync()
@@ -329,10 +358,11 @@ else
         if (string.IsNullOrWhiteSpace(_userId)) return;
         if (string.IsNullOrWhiteSpace(_formTitle))
         {
-            _error = "Please enter a title for this study task.";
+            _titleValidationError = "Please enter a title for this study task.";
             return;
         }
 
+        _titleValidationError = null;
         _saving = true;
         _error = null;
 
@@ -377,10 +407,15 @@ else
         await LoadDataAsync();
     }
 
-    private async Task DeleteTaskAsync(int taskId)
+    private void RequestDeleteTask(StudyTaskDto task) => _pendingDeleteTask = task;
+
+    private async Task ConfirmDeleteTaskAsync()
     {
-        if (string.IsNullOrWhiteSpace(_userId)) return;
-        var res = await TaskService.DeleteTaskAsync(_userId, taskId);
+        var target = _pendingDeleteTask;
+        _pendingDeleteTask = null;
+        if (target is null || string.IsNullOrWhiteSpace(_userId)) return;
+
+        var res = await TaskService.DeleteTaskAsync(_userId, target.Id);
         if (!res.Succeeded) _error = res.ErrorMessage;
         await LoadDataAsync();
     }
@@ -404,12 +439,17 @@ else
         await LoadDataAsync();
     }
 
-    private async Task DeleteSubjectAsync(int subjectId)
+    private void RequestDeleteSubject(SubjectDto subject) => _pendingDeleteSubject = subject;
+
+    private async Task ConfirmDeleteSubjectAsync()
     {
-        if (string.IsNullOrWhiteSpace(_userId)) return;
-        var res = await SubjectService.DeleteSubjectAsync(_userId, subjectId);
+        var target = _pendingDeleteSubject;
+        _pendingDeleteSubject = null;
+        if (target is null || string.IsNullOrWhiteSpace(_userId)) return;
+
+        var res = await SubjectService.DeleteSubjectAsync(_userId, target.Id);
         if (!res.Succeeded) _error = res.ErrorMessage;
-        if (_subjectFilter == subjectId) _subjectFilter = null;
+        if (_subjectFilter == target.Id) _subjectFilter = null;
         await LoadDataAsync();
     }
 

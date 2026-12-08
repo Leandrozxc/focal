@@ -19,7 +19,7 @@ else if (_sessions.Count == 0)
                 Description="Once you complete or end a focus session, your duration, task, reflection, and adaptive recommendation rationale will appear here.">
         <Action>
             <button type="button" class="btn btn-primary" @onclick='() => Navigation.NavigateTo("/")'>
-                Start Focusing
+                Return to Focus
             </button>
         </Action>
     </EmptyState>
@@ -27,7 +27,7 @@ else if (_sessions.Count == 0)
 else
 {
     <div class="stack-lg">
-        <div class="row-between" style="flex-wrap: wrap;">
+        <div class="row-between row-wrap">
             <div class="segmented" role="tablist" aria-label="Filter sessions by outcome">
                 <button type="button" class="segmented-item @(_filter == "all" ? "active" : "")" @onclick='() => _filter = "all"'>All</button>
                 <button type="button" class="segmented-item @(_filter == "completed" ? "active" : "")" @onclick='() => _filter = "completed"'>Completed</button>
@@ -47,11 +47,11 @@ else
             <div class="stack-md">
                 @foreach (var session in FilteredSessions)
                 {
-                    <article class="surface stack-md" style="padding: var(--space-5);">
-                        <div class="row-between" style="align-items: flex-start; flex-wrap: wrap;">
-                            <div class="stack-sm" style="gap: 4px;">
+                    <article class="surface surface-compact stack-md">
+                        <div class="row-between row-wrap align-start">
+                            <div class="stack-sm gap-1">
                                 <div class="row-wrap">
-                                    <strong style="font-size: var(--text-base);">
+                                    <strong>
                                         @(!string.IsNullOrWhiteSpace(session.TaskTitle)
                                             ? session.TaskTitle
                                             : !string.IsNullOrWhiteSpace(session.ObjectiveText)
@@ -75,25 +75,25 @@ else
                             </div>
                         </div>
 
-                        <div class="surface-subtle stack-sm" style="gap: 6px;">
-                            <div class="row-between" style="flex-wrap: wrap;">
+                        <div class="surface-subtle stack-sm gap-1">
+                            <div class="row-between row-wrap">
                                 <span class="field-hint">
                                     Recommended: <strong class="tabular-nums">@session.RecommendedDurationMinutes min</strong>
                                     @if (session.WasManualOverride)
                                     {
-                                        <span> · Overridden to <strong class="tabular-nums">@session.PlannedDurationMinutes min</strong></span>
+                                        <span> &middot; Overridden to <strong class="tabular-nums">@session.PlannedDurationMinutes min</strong></span>
                                     }
                                 </span>
                             </div>
                             @if (!string.IsNullOrWhiteSpace(session.RecommendationReason))
                             {
-                                <p class="field-hint" style="line-height: 1.5;">@session.RecommendationReason</p>
+                                <p class="field-hint prose-hint">@session.RecommendationReason</p>
                             }
                         </div>
 
                         @if (session.Reflection is not null)
                         {
-                            <div class="stack-sm" style="padding-top: var(--space-1);">
+                            <div class="stack-sm pt-2">
                                 <div class="row-wrap">
                                     <StatusBadge Text="@($"Focus {session.Reflection.FocusRating}/5")" />
                                     <StatusBadge Text="@($"Difficulty {session.Reflection.DifficultyRating}/5")" />
@@ -102,7 +102,7 @@ else
                                 </div>
                                 @if (!string.IsNullOrWhiteSpace(session.Reflection.Notes))
                                 {
-                                    <p style="font-size: var(--text-sm); color: var(--text-secondary); margin-top: 2px;">
+                                    <p class="reflection-quote">
                                         &ldquo;@session.Reflection.Notes&rdquo;
                                     </p>
                                 }

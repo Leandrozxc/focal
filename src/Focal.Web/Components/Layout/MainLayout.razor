@@ -38,15 +38,6 @@
                         </svg>
                     }
                 </button>
-
-                <AuthorizeView>
-                    <Authorized>
-                        <form method="post" action="/account/perform-logout" style="display:inline;">
-                            <AntiforgeryToken />
-                            <button type="submit" class="btn btn-ghost btn-sm" title="Sign out">Sign out</button>
-                        </form>
-                    </Authorized>
-                </AuthorizeView>
             </div>
         </div>
     </header>
@@ -112,6 +103,7 @@
             ThemeMode = nextMode,
             EnableBrowserNotifications = p.EnableBrowserNotifications,
             EnableSoundCues = p.EnableSoundCues,
+            CompletionSound = p.CompletionSound,
             EnableStretchReminders = p.EnableStretchReminders,
             EnableHydrationReminders = p.EnableHydrationReminders
         });
