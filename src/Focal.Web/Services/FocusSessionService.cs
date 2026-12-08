@@ -19,6 +19,8 @@ public interface IFocusSessionService
 
 public sealed class FocusSessionService : IFocusSessionService
 {
+    private static readonly TimeSpan StalePausedThreshold = TimeSpan.FromHours(12);
+
     private readonly IDbContextFactory<FocalDbContext> _dbFactory;
     private readonly IAdaptiveRecommendationService _recommendationService;
     private readonly TimeProvider _timeProvider;
@@ -36,6 +38,10 @@ public sealed class FocusSessionService : IFocusSessionService
     public async Task<ActiveSessionDto?> GetActiveSessionAsync(string userId, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+
+        // Silently reconcile expired breaks and 12h+ abandoned paused sessions.
+        await ReconcileExpiredSessionsAsync(db, userId, nowUtc, reconcileExpiredFocus: false, ct);
 
         var session = await db.FocusSessions
             .AsNoTracking()
@@ -45,7 +51,7 @@ public sealed class FocusSessionService : IFocusSessionService
                 s => s.UserId == userId && (s.Status == SessionStatus.Active || s.Status == SessionStatus.Paused),
                 ct);
 
-        return session is null ? null : MapActive(session, _timeProvider.GetUtcNow().UtcDateTime);
+        return session is null ? null : MapActive(session, nowUtc);
     }
 
     public async Task<ServiceResult<ActiveSessionDto>> StartFocusSessionAsync(
@@ -59,6 +65,10 @@ public sealed class FocusSessionService : IFocusSessionService
         }
 
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+
+        // Reconcile any expired break, overdue focus session, or abandoned paused session before checking conflicts.
+        await ReconcileExpiredSessionsAsync(db, userId, nowUtc, reconcileExpiredFocus: true, ct);
 
         var hasActive = await db.FocusSessions.AnyAsync(
             s => s.UserId == userId && (s.Status == SessionStatus.Active || s.Status == SessionStatus.Paused), ct);
@@ -96,8 +106,6 @@ public sealed class FocusSessionService : IFocusSessionService
             : recommendation.RecommendedFocusMinutes;
 
         var wasManualOverride = plannedMinutes != recommendation.RecommendedFocusMinutes;
-        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
-
         var objective = !string.IsNullOrWhiteSpace(request.ObjectiveText)
             ? request.ObjectiveText.Trim()
             : linkedTask?.Title;
@@ -147,6 +155,9 @@ public sealed class FocusSessionService : IFocusSessionService
         }
 
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+
+        await ReconcileExpiredSessionsAsync(db, userId, nowUtc, reconcileExpiredFocus: true, ct);
 
         var hasActive = await db.FocusSessions.AnyAsync(
             s => s.UserId == userId && (s.Status == SessionStatus.Active || s.Status == SessionStatus.Paused), ct);
@@ -156,7 +167,6 @@ public sealed class FocusSessionService : IFocusSessionService
         }
 
         var clampedMinutes = Math.Clamp(durationMinutes, 1, 60);
-        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
 
         var session = new FocusSession
         {
@@ -272,8 +282,15 @@ public sealed class FocusSessionService : IFocusSessionService
             return ServiceResult<CompletedSessionSummaryDto>.Fail("Session not found.");
         }
 
+        // Idempotent completion for multi-tab / reconnect scenarios: if already finalized, return its summary cleanly.
         if (session.Status is not (SessionStatus.Active or SessionStatus.Paused))
         {
+            if (targetStatus == SessionStatus.Completed && session.Status is SessionStatus.Completed or SessionStatus.EndedEarly)
+            {
+                var existingRec = await _recommendationService.GetRecommendationAsync(userId, ct);
+                return ServiceResult<CompletedSessionSummaryDto>.Ok(BuildSummary(session, existingRec));
+            }
+
             return ServiceResult<CompletedSessionSummaryDto>.Fail("This session has already ended.");
         }
 
@@ -287,30 +304,85 @@ public sealed class FocusSessionService : IFocusSessionService
 
         var plannedSeconds = session.PlannedDurationMinutes * 60;
         var (elapsed, _) = ComputeElapsedAndRemaining(session, nowUtc);
-        var finalizedSeconds = targetStatus == SessionStatus.Completed
-            ? Math.Min(plannedSeconds, Math.Max(elapsed, 0))
-            : Math.Clamp(elapsed, 0, plannedSeconds);
 
-        session.Status = targetStatus;
-        session.ActualFocusedSeconds = finalizedSeconds;
-        session.EndedAtUtc = nowUtc;
+        // Guard against premature Focus completion (e.g., completing after 10s of a 25m focus session).
+        var effectiveStatus = targetStatus;
+        if (targetStatus == SessionStatus.Completed
+            && session.Phase == SessionPhase.Focus
+            && elapsed < Math.Max(0, plannedSeconds - 5))
+        {
+            effectiveStatus = SessionStatus.EndedEarly;
+        }
+
+        var scheduledEndUtc = session.StartedAtUtc.AddSeconds(plannedSeconds + session.AccumulatedPausedSeconds);
+        var effectiveEndedUtc = effectiveStatus == SessionStatus.Completed && nowUtc > scheduledEndUtc
+            ? scheduledEndUtc
+            : nowUtc;
+
+        session.Status = effectiveStatus;
+        session.ActualFocusedSeconds = Math.Clamp(elapsed, 0, plannedSeconds);
+        session.EndedAtUtc = effectiveEndedUtc;
 
         await db.SaveChangesAsync(ct);
 
         var nextRec = await _recommendationService.GetRecommendationAsync(userId, ct);
-
-        return ServiceResult<CompletedSessionSummaryDto>.Ok(new CompletedSessionSummaryDto
-        {
-            SessionId = session.Id,
-            Phase = session.Phase,
-            Status = session.Status,
-            PlannedDurationMinutes = session.PlannedDurationMinutes,
-            ActualFocusedSeconds = session.ActualFocusedSeconds,
-            RecommendedNextBreakPhase = nextRec.RecommendedBreakPhase,
-            RecommendedNextBreakMinutes = nextRec.RecommendedBreakMinutes,
-            NextFocusSummary = nextRec.Reason
-        });
+        return ServiceResult<CompletedSessionSummaryDto>.Ok(BuildSummary(session, nextRec));
     }
+
+    private static async Task ReconcileExpiredSessionsAsync(
+        FocalDbContext db,
+        string userId,
+        DateTime nowUtc,
+        bool reconcileExpiredFocus,
+        CancellationToken ct)
+    {
+        var active = await db.FocusSessions.FirstOrDefaultAsync(
+            s => s.UserId == userId && (s.Status == SessionStatus.Active || s.Status == SessionStatus.Paused),
+            ct);
+
+        if (active is null)
+        {
+            return;
+        }
+
+        if (active.Status == SessionStatus.Paused && active.PausedAtUtc.HasValue)
+        {
+            if (nowUtc - active.PausedAtUtc.Value >= StalePausedThreshold)
+            {
+                active.Status = SessionStatus.Abandoned;
+                active.EndedAtUtc = active.PausedAtUtc.Value;
+                await db.SaveChangesAsync(ct);
+            }
+            return;
+        }
+
+        if (active.Status == SessionStatus.Active)
+        {
+            var plannedSeconds = Math.Max(0, active.PlannedDurationMinutes * 60);
+            var (_, remaining) = ComputeElapsedAndRemaining(active, nowUtc);
+            if (remaining <= 0 && (active.Phase != SessionPhase.Focus || reconcileExpiredFocus))
+            {
+                active.Status = SessionStatus.Completed;
+                active.ActualFocusedSeconds = plannedSeconds;
+                active.EndedAtUtc = active.StartedAtUtc.AddSeconds(plannedSeconds + active.AccumulatedPausedSeconds);
+                await db.SaveChangesAsync(ct);
+            }
+        }
+    }
+
+    private static CompletedSessionSummaryDto BuildSummary(
+        FocusSession session,
+        Domain.Adaptive.AdaptiveRecommendationResult nextRec) => new()
+    {
+        SessionId = session.Id,
+        Phase = session.Phase,
+        Status = session.Status,
+        PlannedDurationMinutes = session.PlannedDurationMinutes,
+        ActualFocusedSeconds = session.ActualFocusedSeconds,
+        RecommendedNextBreakPhase = nextRec.RecommendedBreakPhase,
+        RecommendedNextBreakMinutes = nextRec.RecommendedBreakMinutes,
+        NextFocusSummary = nextRec.Reason
+    };
 
     public static (int ElapsedSeconds, int RemainingSeconds) ComputeElapsedAndRemaining(FocusSession session, DateTime utcNow)
     {

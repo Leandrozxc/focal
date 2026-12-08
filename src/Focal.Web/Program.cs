@@ -12,8 +12,10 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
     ?? "Data Source=focal.db";
 
 // Factory for Blazor Interactive Server concurrency safety + scoped DbContext for ASP.NET Core Identity.
-builder.Services.AddDbContextFactory<FocalDbContext>(options =>
-    options.UseSqlite(connectionString));
+builder.Services.AddSingleton<SqlitePragmaInterceptor>();
+builder.Services.AddDbContextFactory<FocalDbContext>((sp, options) =>
+    options.UseSqlite(connectionString)
+           .AddInterceptors(sp.GetRequiredService<SqlitePragmaInterceptor>()));
 
 builder.Services.AddScoped(sp =>
     sp.GetRequiredService<IDbContextFactory<FocalDbContext>>().CreateDbContext());
@@ -30,6 +32,8 @@ builder.Services.AddAuthentication(options =>
             cookie.LoginPath = "/account/login";
             cookie.AccessDeniedPath = "/account/login";
             cookie.Cookie.HttpOnly = true;
+            cookie.Cookie.SameSite = SameSiteMode.Lax;
+            cookie.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
             cookie.SlidingExpiration = true;
         });
     });
@@ -37,6 +41,9 @@ builder.Services.AddAuthentication(options =>
 builder.Services.AddIdentityCore<ApplicationUser>(options =>
     {
         options.User.RequireUniqueEmail = true;
+        options.Lockout.AllowedForNewUsers = true;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
         options.Password.RequireDigit = true;
         options.Password.RequireLowercase = true;
         options.Password.RequireUppercase = false;
@@ -52,10 +59,12 @@ builder.Services.AddCascadingAuthenticationState();
 
 // Application services
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IUserTimeZoneService, UserTimeZoneService>();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddScoped<IUserPreferencesService, UserPreferencesService>();
 builder.Services.AddScoped<ISubjectService, SubjectService>();
 builder.Services.AddScoped<ITaskService, TaskService>();
+builder.Services.AddScoped<IStudyPlanService, StudyPlanService>();
 builder.Services.AddScoped<IReflectionService, ReflectionService>();
 builder.Services.AddScoped<IHistoryService, HistoryService>();
 builder.Services.AddScoped<IAdaptiveRecommendationService, AdaptiveRecommendationService>();

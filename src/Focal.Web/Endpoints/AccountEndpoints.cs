@@ -27,16 +27,19 @@ public static class AccountEndpoints
                 email.Trim(),
                 password,
                 isPersistent: rememberMe,
-                lockoutOnFailure: false);
+                lockoutOnFailure: true);
+
+            if (result.IsLockedOut)
+            {
+                return Results.Redirect("/account/login?error=" + Uri.EscapeDataString("Too many failed sign-in attempts. Please wait 5 minutes and try again."));
+            }
 
             if (!result.Succeeded)
             {
                 return Results.Redirect("/account/login?error=" + Uri.EscapeDataString("Invalid email or password."));
             }
 
-            var target = !string.IsNullOrWhiteSpace(returnUrl) && Uri.IsWellFormedUriString(returnUrl, UriKind.Relative) && returnUrl.StartsWith('/')
-                ? returnUrl
-                : "/";
+            var target = IsSafeLocalUrl(returnUrl) ? returnUrl! : "/";
 
             return Results.Redirect(target);
         });
@@ -86,5 +89,13 @@ public static class AccountEndpoints
         });
 
         return endpoints;
+    }
+
+    public static bool IsSafeLocalUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return false;
+        if (!url.StartsWith('/')) return false;
+        if (url.StartsWith("//", StringComparison.Ordinal) || url.StartsWith("/\\", StringComparison.Ordinal)) return false;
+        return Uri.IsWellFormedUriString(url, UriKind.Relative);
     }
 }

@@ -15,15 +15,18 @@ public sealed class AdaptiveRecommendationService : IAdaptiveRecommendationServi
     private readonly IDbContextFactory<FocalDbContext> _dbFactory;
     private readonly IUserPreferencesService _preferencesService;
     private readonly TimeProvider _timeProvider;
+    private readonly IUserTimeZoneService _timeZoneService;
 
     public AdaptiveRecommendationService(
         IDbContextFactory<FocalDbContext> dbFactory,
         IUserPreferencesService preferencesService,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IUserTimeZoneService? timeZoneService = null)
     {
         _dbFactory = dbFactory;
         _preferencesService = preferencesService;
         _timeProvider = timeProvider;
+        _timeZoneService = timeZoneService ?? new UserTimeZoneService();
     }
 
     public async Task<AdaptiveRecommendationResult> GetRecommendationAsync(string userId, CancellationToken ct = default)
@@ -50,10 +53,12 @@ public sealed class AdaptiveRecommendationService : IAdaptiveRecommendationServi
                 s.Reflection != null ? s.Reflection.FocusRating : null,
                 s.Reflection != null ? s.Reflection.DifficultyRating : null,
                 s.Reflection != null ? s.Reflection.InterruptionLevel : null,
-                s.Reflection != null ? s.Reflection.DurationPreference : null))
+                s.Reflection != null ? s.Reflection.DurationPreference : null,
+                s.WasManualOverride,
+                s.RecommendedDurationMinutes))
             .ToListAsync(ct);
 
-        var todayStartUtc = _timeProvider.GetUtcNow().UtcDateTime.Date;
+        var todayStartUtc = _timeZoneService.GetLocalDateStartUtc(_timeProvider.GetUtcNow().UtcDateTime, prefs.TimeZoneId);
         var completedToday = await db.FocusSessions
             .AsNoTracking()
             .CountAsync(s => s.UserId == userId

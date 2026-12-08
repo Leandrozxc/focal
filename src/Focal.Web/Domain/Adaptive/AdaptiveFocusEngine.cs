@@ -9,7 +9,9 @@ public sealed record HistoricalSessionSignal(
     int? FocusRating,
     int? DifficultyRating,
     InterruptionLevel? InterruptionLevel,
-    DurationPreference? DurationPreference);
+    DurationPreference? DurationPreference,
+    bool WasManualOverride = false,
+    int? RecommendedDurationMinutes = null);
 
 public sealed record AdaptiveEngineInput(
     int PreferredFocusMinutes,
@@ -33,8 +35,9 @@ public sealed record AdaptiveRecommendationResult(
 /// <summary>
 /// Transparent, deterministic, rule-based adaptive focus recommendation engine.
 /// Evaluates recent completion outcomes, focus/difficulty ratings, interruptions,
-/// and explicit user duration feedback while respecting user-defined bounds and
-/// preventing abrupt single-session whiplash.
+/// and explicit user duration feedback while respecting user-defined bounds,
+/// preserving adaptive anchors across one-off manual overrides, and preventing
+/// abrupt single-session whiplash.
 /// </summary>
 public static class AdaptiveFocusEngine
 {
@@ -73,15 +76,12 @@ public static class AdaptiveFocusEngine
                 0.0);
         }
 
-        // Compute per-session composite scores and recency-weighted trend.
         double weightedSum = 0;
         double weightTotal = 0;
-        var scores = new double[history.Count];
 
         for (var i = 0; i < history.Count; i++)
         {
             var score = ScoreSession(history[i]);
-            scores[i] = score;
             var w = RecencyWeights[i];
             weightedSum += score * w;
             weightTotal += w;
@@ -89,10 +89,10 @@ public static class AdaptiveFocusEngine
 
         var trend = weightTotal > 0 ? Math.Round(weightedSum / weightTotal, 3) : 0.0;
         var latest = history[0];
-        var anchor = Math.Clamp(latest.PlannedDurationMinutes, minFocus, maxFocus);
+        var anchor = ResolveAnchorMinutes(history, baseline, minFocus, maxFocus);
         var step = GetStepMinutes(input.Sensitivity);
 
-        var consecutiveCompleted = CountConsecutiveCompleted(history);
+        var consecutiveStrongCompleted = CountConsecutiveStrongCompleted(history);
         var consecutiveStruggles = CountConsecutiveStruggles(history);
 
         var latestAskedShorter = latest.DurationPreference == DurationPreference.Shorter;
@@ -101,14 +101,14 @@ public static class AdaptiveFocusEngine
         int target;
         string reason;
 
-        if (consecutiveCompleted >= 2
+        if (consecutiveStrongCompleted >= 2
             && trend >= 0.35
             && !latestAskedShorter
             && !latestManyInterruptions)
         {
             target = Math.Clamp(anchor + step, minFocus, maxFocus);
             reason = target > anchor
-                ? $"Increased to {target} min after {consecutiveCompleted} strong, steady sessions."
+                ? $"Increased to {target} min after {consecutiveStrongCompleted} strong, steady sessions."
                 : $"Holding at your {maxFocus}-minute maximum after consistent strong sessions.";
         }
         else if (trend <= -0.30 || consecutiveStruggles >= 2)
@@ -134,7 +134,6 @@ public static class AdaptiveFocusEngine
                 : $"Holding steady at {target} min to maintain a sustainable rhythm.";
         }
 
-        // Recompute break with final recommended focus duration.
         (breakPhase, breakMinutes) = ComputeBreakRecommendation(input, target, sessionsBeforeLong);
 
         return new AdaptiveRecommendationResult(
@@ -148,11 +147,17 @@ public static class AdaptiveFocusEngine
     public static double ScoreSession(HistoricalSessionSignal session)
     {
         var plannedSeconds = Math.Max(60, session.PlannedDurationMinutes * 60);
-        var completionRatio = (double)Math.Max(0, session.ActualFocusedSeconds) / plannedSeconds;
+        var completionRatio = Math.Clamp((double)Math.Max(0, session.ActualFocusedSeconds) / plannedSeconds, 0.0, 1.0);
+        var hasReflection = session.FocusRating.HasValue
+                            || session.DifficultyRating.HasValue
+                            || session.InterruptionLevel.HasValue
+                            || session.DurationPreference.HasValue;
 
         double score = session.Status switch
         {
-            SessionStatus.Completed => 0.40,
+            // Unreflected completions earn a steady +0.25 (below step-up threshold) so skipping reflection never blindly escalates duration.
+            SessionStatus.Completed when !hasReflection => 0.25 * completionRatio,
+            SessionStatus.Completed => 0.40 * completionRatio,
             SessionStatus.EndedEarly when completionRatio >= 0.75 => 0.00,
             SessionStatus.EndedEarly => -0.50,
             _ => -0.50
@@ -199,6 +204,32 @@ public static class AdaptiveFocusEngine
         return Math.Clamp(Math.Round(score, 3), -1.0, 1.0);
     }
 
+    private static int ResolveAnchorMinutes(
+        IReadOnlyList<HistoricalSessionSignal> history,
+        int baseline,
+        int minFocus,
+        int maxFocus)
+    {
+        var latest = history[0];
+        if (latest.WasManualOverride)
+        {
+            if (latest.RecommendedDurationMinutes.HasValue)
+            {
+                return Math.Clamp(latest.RecommendedDurationMinutes.Value, minFocus, maxFocus);
+            }
+
+            var nonOverride = history.FirstOrDefault(h => !h.WasManualOverride);
+            if (nonOverride is not null)
+            {
+                return Math.Clamp(nonOverride.PlannedDurationMinutes, minFocus, maxFocus);
+            }
+
+            return baseline;
+        }
+
+        return Math.Clamp(latest.PlannedDurationMinutes, minFocus, maxFocus);
+    }
+
     private static int GetStepMinutes(AdaptationSensitivity sensitivity) => sensitivity switch
     {
         AdaptationSensitivity.Gentle => 3,
@@ -206,12 +237,46 @@ public static class AdaptiveFocusEngine
         _ => 5
     };
 
-    private static int CountConsecutiveCompleted(IReadOnlyList<HistoricalSessionSignal> history)
+    private static bool IsStruggle(HistoricalSessionSignal item)
+    {
+        var plannedSeconds = Math.Max(60, item.PlannedDurationMinutes * 60);
+        var completionRatio = (double)Math.Max(0, item.ActualFocusedSeconds) / plannedSeconds;
+
+        if (item.Status == SessionStatus.Abandoned)
+        {
+            return true;
+        }
+
+        // Ending early is only a struggle when < 75% completed (or paired with poor focus / many interruptions).
+        if (item.Status == SessionStatus.EndedEarly && completionRatio < 0.75)
+        {
+            return true;
+        }
+
+        if (item.FocusRating.HasValue && item.FocusRating.Value <= 2)
+        {
+            return true;
+        }
+
+        if (item.InterruptionLevel == InterruptionLevel.Many)
+        {
+            return true;
+        }
+
+        if (item.DifficultyRating == 5 && item.DurationPreference == DurationPreference.Shorter)
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static int CountConsecutiveStrongCompleted(IReadOnlyList<HistoricalSessionSignal> history)
     {
         var count = 0;
         foreach (var item in history)
         {
-            if (item.Status == SessionStatus.Completed)
+            if (item.Status == SessionStatus.Completed && !IsStruggle(item))
             {
                 count++;
             }
@@ -228,10 +293,7 @@ public static class AdaptiveFocusEngine
         var count = 0;
         foreach (var item in history)
         {
-            var struggled = item.Status is SessionStatus.EndedEarly or SessionStatus.Abandoned
-                            || (item.FocusRating.HasValue && item.FocusRating.Value <= 2)
-                            || item.InterruptionLevel == InterruptionLevel.Many;
-            if (struggled)
+            if (IsStruggle(item))
             {
                 count++;
             }
