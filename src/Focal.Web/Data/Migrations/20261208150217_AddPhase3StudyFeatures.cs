@@ -53,7 +53,7 @@ namespace Focal.Web.Data.Migrations
                 type: "TEXT",
                 maxLength: 500,
                 nullable: false,
-                defaultValue: "Stretch and rest eyes\nRecord key learning takeaways");
+                defaultValue: "");
 
             migrationBuilder.AddColumn<string>(
                 name: "PreSessionRitualItems",
@@ -61,7 +61,18 @@ namespace Focal.Web.Data.Migrations
                 type: "TEXT",
                 maxLength: 500,
                 nullable: false,
-                defaultValue: "Clear workspace\nPut phone out of reach\nReview study objective");
+                defaultValue: "");
+
+            migrationBuilder.Sql(
+                """
+                UPDATE "UserPreferences"
+                SET "PreSessionRitualItems" = 'Clear workspace' || CHAR(10) || 'Put phone out of reach' || CHAR(10) || 'Review study objective'
+                WHERE "PreSessionRitualItems" = '';
+
+                UPDATE "UserPreferences"
+                SET "PostSessionRitualItems" = 'Stretch and rest eyes' || CHAR(10) || 'Record key learning takeaways'
+                WHERE "PostSessionRitualItems" = '';
+                """);
 
             migrationBuilder.AddColumn<string>(
                 name: "DifficultConcepts",

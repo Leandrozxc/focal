@@ -419,14 +419,14 @@ namespace Focal.Web.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasMaxLength(500)
                         .HasColumnType("TEXT")
-                        .HasDefaultValue("Stretch and rest eyes\nRecord key learning takeaways");
+                        .HasDefaultValue("");
 
                     b.Property<string>("PreSessionRitualItems")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasMaxLength(500)
                         .HasColumnType("TEXT")
-                        .HasDefaultValue("Clear workspace\nPut phone out of reach\nReview study objective");
+                        .HasDefaultValue("");
 
                     b.Property<int>("PreferredBreakMinutes")
                         .HasColumnType("INTEGER");

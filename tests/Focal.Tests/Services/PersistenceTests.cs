@@ -205,4 +205,40 @@ public sealed class PersistenceTests
         Assert.NotNull(history[0].Reflection);
         Assert.Equal(5, history[0].Reflection!.FocusRating);
     }
+
+    [Fact]
+    public async Task Migrations_UpgradeExistingDatabaseWithRows_WithoutSqliteNonConstantDefaultError()
+    {
+        await using var connection = new Microsoft.Data.Sqlite.SqliteConnection("DataSource=:memory:");
+        await connection.OpenAsync();
+
+        var options = new DbContextOptionsBuilder<Focal.Web.Data.FocalDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        await using var db = new Focal.Web.Data.FocalDbContext(options);
+
+        // Migrate only to InitialCreate first, then seed an existing user + preferences row
+        var migrator = Microsoft.EntityFrameworkCore.Infrastructure.AccessorExtensions.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>(db.Database);
+        await migrator.MigrateAsync("20261208140838_InitialCreate");
+
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            INSERT INTO "AspNetUsers" ("Id","DisplayName","HasCompletedOnboarding","CreatedAtUtc","EmailConfirmed","PhoneNumberConfirmed","TwoFactorEnabled","LockoutEnabled","AccessFailedCount")
+            VALUES ('existing-user-1','Existing',1,'2026-12-01T00:00:00Z',0,0,0,1,0);
+
+            INSERT INTO "UserPreferences" ("UserId","PreferredName","PrimaryStudyPurpose","PreferredFocusMinutes","PreferredBreakMinutes","LongBreakMinutes","SessionsBeforeLongBreak","MinFocusMinutes","MaxFocusMinutes","AdaptationEnabled","AdaptationSensitivity","ThemeMode","EnableBrowserNotifications","EnableSoundCues","EnableStretchReminders","EnableHydrationReminders","UpdatedAtUtc")
+            VALUES ('existing-user-1','Existing','General Study',25,5,15,4,15,60,1,1,0,0,1,1,1,'2026-12-01T00:00:00Z');
+            """);
+
+        // Now upgrade all remaining migrations onto the populated database
+        await db.Database.MigrateAsync();
+
+        var upgraded = await db.UserPreferences.AsNoTracking().SingleAsync(p => p.UserId == "existing-user-1");
+        Assert.Equal("None", upgraded.AmbientSpace);
+        Assert.Equal("WarmPiano", upgraded.CompletionSound);
+        Assert.Equal("UTC", upgraded.TimeZoneId);
+        Assert.Contains("Clear workspace", upgraded.PreSessionRitualItems);
+        Assert.Contains("Stretch and rest eyes", upgraded.PostSessionRitualItems);
+    }
 }

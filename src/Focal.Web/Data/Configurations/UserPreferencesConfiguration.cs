@@ -17,8 +17,8 @@ public sealed class UserPreferencesConfiguration : IEntityTypeConfiguration<User
         builder.Property(p => p.TimeZoneId).IsRequired().HasMaxLength(80).HasDefaultValue("UTC");
         builder.Property(p => p.CompletionSound).IsRequired().HasMaxLength(40).HasDefaultValue("WarmPiano");
         builder.Property(p => p.AmbientSpace).IsRequired().HasMaxLength(32).HasDefaultValue("None");
-        builder.Property(p => p.PreSessionRitualItems).IsRequired().HasMaxLength(500).HasDefaultValue("Clear workspace\nPut phone out of reach\nReview study objective");
-        builder.Property(p => p.PostSessionRitualItems).IsRequired().HasMaxLength(500).HasDefaultValue("Stretch and rest eyes\nRecord key learning takeaways");
+        builder.Property(p => p.PreSessionRitualItems).IsRequired().HasMaxLength(500).HasDefaultValue("");
+        builder.Property(p => p.PostSessionRitualItems).IsRequired().HasMaxLength(500).HasDefaultValue("");
 
         builder.HasIndex(p => p.UserId).IsUnique();
 
