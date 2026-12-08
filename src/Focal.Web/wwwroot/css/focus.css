@@ -1,5 +1,67 @@
 /* FOCAL Focus Centerpiece & Distraction-Free Mode */
 
+/* Ambient Calm State Transitions on Active Focus */
+.focus-shell {
+    transition: background-color 420ms var(--ease-out);
+}
+
+.focus-shell.state-paused {
+    background-color: var(--bg-surface);
+}
+
+/* Subtle Ambient Study Space Environments (restrained tonal tint only) */
+.focus-shell.ambient-library {
+    background-image: radial-gradient(circle at 50% 0%, rgba(196, 173, 138, 0.07), transparent 62%);
+}
+
+.focus-shell.ambient-rainyafternoon {
+    background-image: radial-gradient(circle at 50% 0%, rgba(124, 152, 186, 0.09), transparent 62%);
+}
+
+.focus-shell.ambient-coffeeshop {
+    background-image: radial-gradient(circle at 50% 0%, rgba(191, 146, 108, 0.08), transparent 62%);
+}
+
+.focus-shell.ambient-quietnight {
+    background-image: radial-gradient(circle at 50% 0%, rgba(112, 94, 230, 0.09), transparent 62%);
+}
+
+.focus-shell.ambient-forest {
+    background-image: radial-gradient(circle at 50% 0%, rgba(75, 168, 132, 0.08), transparent 62%);
+}
+
+/* Ritual Checklist */
+.ritual-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    text-align: left;
+}
+
+.ritual-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-canvas);
+    font-size: var(--text-sm);
+    cursor: pointer;
+}
+
+.ritual-item.checked {
+    color: var(--text-muted);
+    text-decoration: line-through;
+}
+
+.focus-paused-hint {
+    margin-top: var(--space-3);
+    font-size: var(--text-xs);
+    color: var(--warning);
+    letter-spacing: 0.02em;
+}
+
 .focus-hub {
     display: flex;
     flex-direction: column;

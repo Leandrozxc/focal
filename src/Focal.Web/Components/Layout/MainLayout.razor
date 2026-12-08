@@ -13,7 +13,7 @@
 
             <nav class="focal-nav" aria-label="Primary Navigation">
                 <NavLink href="" Match="NavLinkMatch.All" class="focal-nav-link">Focus</NavLink>
-                <NavLink href="tasks" class="focal-nav-link">Tasks</NavLink>
+                <NavLink href="study" class="focal-nav-link">Study</NavLink>
                 <NavLink href="history" class="focal-nav-link">History</NavLink>
                 <NavLink href="settings" class="focal-nav-link">Settings</NavLink>
             </nav>
@@ -45,6 +45,38 @@
     <main class="focal-main">
         @Body
     </main>
+
+    <nav class="focal-bottom-nav" aria-label="Mobile Navigation">
+        <NavLink href="" Match="NavLinkMatch.All" class="focal-bottom-link">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <polyline points="12 7 12 12 15 15" />
+            </svg>
+            <span>Focus</span>
+        </NavLink>
+        <NavLink href="study" class="focal-bottom-link">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 11l3 3L22 4" />
+                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+            </svg>
+            <span>Study</span>
+        </NavLink>
+        <NavLink href="history" class="focal-bottom-link">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                <path d="M3 3v5h5" />
+                <path d="M12 7v5l3 2" />
+            </svg>
+            <span>History</span>
+        </NavLink>
+        <NavLink href="settings" class="focal-bottom-link">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+            <span>Settings</span>
+        </NavLink>
+    </nav>
 </div>
 
 @code {
@@ -57,6 +89,9 @@
         var userId = await CurrentUser.GetUserIdAsync();
         if (!string.IsNullOrWhiteSpace(userId))
         {
+            var browserTz = await JS.InvokeAsync<string>("focal.getBrowserTimeZone");
+            await PreferencesService.SyncTimeZoneAsync(userId, browserTz);
+
             var prefsRes = await PreferencesService.GetPreferencesAsync(userId);
             if (prefsRes.Succeeded && prefsRes.Value is not null)
             {
@@ -105,7 +140,14 @@
             EnableSoundCues = p.EnableSoundCues,
             CompletionSound = p.CompletionSound,
             EnableStretchReminders = p.EnableStretchReminders,
-            EnableHydrationReminders = p.EnableHydrationReminders
+            EnableHydrationReminders = p.EnableHydrationReminders,
+            AmbientSpace = p.AmbientSpace,
+            EnableAmbientSound = p.EnableAmbientSound,
+            EnableAmbientVisuals = p.EnableAmbientVisuals,
+            EnablePreSessionRitual = p.EnablePreSessionRitual,
+            PreSessionRitualItems = p.PreSessionRitualItems,
+            EnablePostSessionRitual = p.EnablePostSessionRitual,
+            PostSessionRitualItems = p.PostSessionRitualItems
         });
     }
 }
