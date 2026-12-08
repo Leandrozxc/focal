@@ -1,21 +1,30 @@
-@if (IsOpen)
-{
-    <div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title">
-        <div class="modal-card">
-            <h3 id="confirm-dialog-title" class="modal-title">@Title</h3>
-            @if (!string.IsNullOrWhiteSpace(Message))
-            {
-                <p class="modal-body">@Message</p>
-            }
-            <div class="modal-actions">
-                <button type="button" class="btn btn-secondary" @onclick="OnCancel">@CancelText</button>
-                <button type="button" class="btn @(IsDestructive ? "btn-danger" : "btn-primary")" @onclick="OnConfirm">@ConfirmText</button>
-            </div>
+@inject IJSRuntime JS
+
+<dialog @ref="_dialogRef"
+        class="focal-dialog"
+        aria-labelledby="@_titleId"
+        aria-describedby="@_bodyId"
+        @oncancel="HandleCancelAsync"
+        @oncancel:preventDefault>
+    <div class="modal-card">
+        <h3 id="@_titleId" class="modal-title">@Title</h3>
+        @if (!string.IsNullOrWhiteSpace(Message))
+        {
+            <p id="@_bodyId" class="modal-body">@Message</p>
+        }
+        <div class="modal-actions">
+            <button type="button" class="btn btn-secondary" @onclick="HandleCancelAsync">@CancelText</button>
+            <button type="button" class="btn @(IsDestructive ? "btn-danger" : "btn-primary")" @onclick="HandleConfirmAsync">@ConfirmText</button>
         </div>
     </div>
-}
+</dialog>
 
 @code {
+    private readonly string _titleId = $"dialog-title-{Guid.NewGuid():N}";
+    private readonly string _bodyId = $"dialog-body-{Guid.NewGuid():N}";
+    private ElementReference _dialogRef;
+    private bool _wasOpen;
+
     [Parameter] public bool IsOpen { get; set; }
     [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
     [Parameter] public string? Message { get; set; }
@@ -24,4 +33,32 @@
     [Parameter] public bool IsDestructive { get; set; }
     [Parameter] public EventCallback OnConfirm { get; set; }
     [Parameter] public EventCallback OnCancel { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (IsOpen && !_wasOpen)
+        {
+            _wasOpen = true;
+            await JS.InvokeVoidAsync("focal.openDialog", _dialogRef);
+        }
+        else if (!IsOpen && _wasOpen)
+        {
+            _wasOpen = false;
+            await JS.InvokeVoidAsync("focal.closeDialog", _dialogRef);
+        }
+    }
+
+    private async Task HandleCancelAsync()
+    {
+        _wasOpen = false;
+        await JS.InvokeVoidAsync("focal.closeDialog", _dialogRef);
+        await OnCancel.InvokeAsync();
+    }
+
+    private async Task HandleConfirmAsync()
+    {
+        _wasOpen = false;
+        await JS.InvokeVoidAsync("focal.closeDialog", _dialogRef);
+        await OnConfirm.InvokeAsync();
+    }
 }

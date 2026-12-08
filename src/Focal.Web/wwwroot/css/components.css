@@ -77,6 +77,10 @@
                 transform var(--duration-fast) var(--ease-out);
 }
 
+.btn:active:not(:disabled) {
+    transform: scale(0.98);
+}
+
 .btn:disabled {
     opacity: 0.48;
     cursor: not-allowed;
@@ -129,13 +133,14 @@
 }
 
 .btn-sm {
-    padding: 0.375rem 0.75rem;
+    min-height: 36px;
+    padding: 0.4375rem 0.75rem;
     font-size: var(--text-xs);
 }
 
 .btn-icon {
-    width: 34px;
-    height: 34px;
+    width: 40px;
+    height: 40px;
     padding: 0;
     border-radius: var(--radius-sm);
     color: var(--text-secondary);
@@ -421,16 +426,92 @@
     to { transform: rotate(360deg); }
 }
 
-/* Modal / Confirm Dialog */
-.modal-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 60;
-    background-color: rgba(8, 9, 13, 0.68);
-    display: flex;
+@media (max-width: 640px) {
+    .input,
+    .select,
+    .textarea {
+        font-size: 16px;
+        min-height: 44px;
+    }
+
+    .btn-sm {
+        min-height: 40px;
+    }
+
+    .btn-icon {
+        width: 44px;
+        height: 44px;
+    }
+}
+
+/* Accessible Checkbox & Chip Dismiss */
+.focal-checkbox-wrap {
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: var(--space-4);
+    width: 36px;
+    height: 36px;
+    margin: -6px 0 -6px -8px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.focal-checkbox-wrap:hover {
+    background-color: var(--bg-hover);
+}
+
+.focal-checkbox {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent);
+    cursor: pointer;
+    margin: 0;
+}
+
+.chip-dismiss {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    min-height: 28px;
+    margin: -4px -6px -4px 2px;
+    border: none;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 1rem;
+    line-height: 1;
+}
+
+.chip-dismiss:hover {
+    background-color: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+/* Validation Summary */
+.validation-summary ul {
+    margin: 0;
+    padding-left: var(--space-4);
+}
+
+.validation-summary:empty {
+    display: none;
+}
+
+/* Native Modal Dialog */
+dialog.focal-dialog {
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    max-width: calc(100vw - 2rem);
+    overflow: visible;
+}
+
+dialog.focal-dialog::backdrop {
+    background-color: rgba(8, 9, 13, 0.72);
 }
 
 .modal-card {
@@ -493,3 +574,30 @@
     border: none;
     margin: var(--space-5) 0;
 }
+
+/* Utility helpers replacing inline styles */
+.w-full { width: 100%; }
+.justify-end { justify-content: flex-end; }
+.align-start { align-items: flex-start; }
+.flex-1-min { min-width: 0; flex: 1; }
+.shrink-0 { flex-shrink: 0; }
+.text-center { text-align: center; }
+.mt-2 { margin-top: var(--space-2); }
+.mt-3 { margin-top: var(--space-3); }
+.mt-6 { margin-top: var(--space-6); }
+.mb-0 { margin-bottom: 0; }
+.mb-6 { margin-bottom: var(--space-6); }
+.pt-2 { padding-top: var(--space-2); }
+.gap-1 { gap: var(--space-1); }
+.link-accent { color: var(--accent-text); }
+.link-accent:hover { text-decoration: underline; }
+.task-title-done { text-decoration: line-through; color: var(--text-muted); }
+.task-title-open { font-weight: 500; }
+.select-auto { width: auto; min-width: 150px; }
+.reset-override-wrap { margin-top: calc(var(--space-4) * -1); margin-bottom: var(--space-5); }
+.surface-compact { padding: var(--space-5); }
+.prose-hint { line-height: 1.6; }
+.reflection-quote { font-size: var(--text-sm); color: var(--text-secondary); margin-top: 2px; }
+.segmented-full { width: 100%; }
+.segmented-full > .segmented-item { flex: 1; }
+.textarea-compact { min-height: 64px; }

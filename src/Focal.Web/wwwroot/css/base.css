@@ -148,7 +148,10 @@ textarea:focus-visible {
 }
 
 .focal-nav-link {
-    padding: var(--space-2) var(--space-3);
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0 var(--space-3);
     border-radius: var(--radius-sm);
     font-size: var(--text-sm);
     font-weight: 500;
@@ -203,7 +206,7 @@ textarea:focus-visible {
     padding: var(--space-8) var(--space-6);
 }
 
-/* Reduced motion */
+/* Reduced motion — preserve calm loading feedback while removing spatial/vestibular motion */
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -211,6 +214,17 @@ textarea:focus-visible {
         transition-duration: 0.01ms !important;
         animation-duration: 0.01ms !important;
     }
+
+    .spinner {
+        animation: focal-pulse 1.4s ease-in-out infinite !important;
+        border-color: var(--accent) !important;
+        background-color: var(--accent-subtle);
+    }
+}
+
+@keyframes focal-pulse {
+    0%, 100% { opacity: 0.45; }
+    50% { opacity: 1; }
 }
 
 /* Responsive header */
@@ -228,7 +242,8 @@ textarea:focus-visible {
     }
 
     .focal-nav-link {
-        padding: var(--space-2) var(--space-2);
+        min-height: 44px;
+        padding: 0 var(--space-2);
         font-size: var(--text-xs);
     }
 
