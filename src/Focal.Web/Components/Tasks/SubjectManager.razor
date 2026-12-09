@@ -1,0 +1,62 @@
+<section class="surface surface-compact stack-md">
+    <div class="row-between">
+        <div>
+            <div class="section-label mb-0">Subjects</div>
+            <p class="field-hint">Tag tasks and planned sessions by subject. Removing a subject keeps all existing tasks and history.</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" @onclick="OnClose">Close</button>
+    </div>
+
+    <form class="row" @onsubmit="HandleAddAsync">
+        <input type="text"
+               class="input"
+               @bind="_newName"
+               placeholder="e.g., Data Structures, Organic Chemistry"
+               aria-label="New subject name"
+               maxlength="60" />
+        <button type="submit" class="btn btn-primary btn-sm shrink-0" disabled="@(IsBusy || string.IsNullOrWhiteSpace(_newName))">
+            Add Subject
+        </button>
+    </form>
+
+    @if (Subjects.Count == 0)
+    {
+        <span class="field-hint">No subjects added yet.</span>
+    }
+    else
+    {
+        <div class="row-wrap">
+            @foreach (var sub in Subjects)
+            {
+                <span class="badge">
+                    <span>@sub.Name</span>
+                    <button type="button"
+                            class="chip-dismiss"
+                            title="Remove @sub.Name"
+                            aria-label="Remove @sub.Name"
+                            @onclick="() => OnRequestDelete.InvokeAsync(sub)">
+                        &times;
+                    </button>
+                </span>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<SubjectDto> Subjects { get; set; } = Array.Empty<SubjectDto>();
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public EventCallback<string> OnCreateSubject { get; set; }
+    [Parameter] public EventCallback<SubjectDto> OnRequestDelete { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private string _newName = string.Empty;
+
+    private async Task HandleAddAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newName)) return;
+        var name = _newName.Trim();
+        _newName = string.Empty;
+        await OnCreateSubject.InvokeAsync(name);
+    }
+}

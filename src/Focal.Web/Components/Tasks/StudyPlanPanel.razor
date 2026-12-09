@@ -1,0 +1,209 @@
+<div class="stack-lg">
+    <div class="row-between row-wrap">
+        <p class="field-hint">Lightweight daily intentions and scheduled study blocks for the next 14 days.</p>
+        <button type="button" class="btn @(_showForm ? "btn-ghost" : "btn-primary") btn-sm" @onclick="ToggleForm">
+            @(_showForm ? "Cancel" : "Schedule Activity")
+        </button>
+    </div>
+
+    @if (_showForm)
+    {
+        <form class="surface stack-md" @onsubmit="HandleSubmitAsync">
+            <div class="section-label mb-0">Schedule a Study Activity</div>
+
+            <div class="field">
+                <label class="field-label" for="plan-title">Study intention or activity</label>
+                <input id="plan-title"
+                       type="text"
+                       class="input"
+                       @bind="_title"
+                       placeholder="e.g., Practice dynamic programming problems"
+                       maxlength="140" />
+                @if (!string.IsNullOrWhiteSpace(_validationError))
+                {
+                    <span class="field-error">@_validationError</span>
+                }
+            </div>
+
+            <div class="form-grid-2">
+                <div class="field">
+                    <label class="field-label" for="plan-date">Date</label>
+                    <input id="plan-date" type="date" class="input" @bind="_date" />
+                </div>
+                <div class="field">
+                    <label class="field-label" for="plan-time">Time <span class="field-hint">(optional)</span></label>
+                    <input id="plan-time" type="text" class="input" @bind="_timeLabel" placeholder="e.g., 7:00 PM or Morning" maxlength="30" />
+                </div>
+                <div class="field">
+                    <label class="field-label" for="plan-subject">Subject <span class="field-hint">(optional)</span></label>
+                    <select id="plan-subject" class="select" @bind="_subjectId">
+                        <option value="">None</option>
+                        @foreach (var sub in Subjects)
+                        {
+                            <option value="@sub.Id">@sub.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label class="field-label" for="plan-mins">Planned Duration (min) <span class="field-hint">(optional)</span></label>
+                    <input id="plan-mins" type="number" class="input tabular-nums" min="5" max="120" @bind="_minutes" placeholder="Adaptive default" />
+                </div>
+            </div>
+
+            <div class="field">
+                <label class="field-label" for="plan-note">Intention note <span class="field-hint">(optional)</span></label>
+                <input id="plan-note" type="text" class="input" @bind="_note" placeholder="What does a successful session look like?" maxlength="300" />
+            </div>
+
+            <div class="row justify-end">
+                <button type="button" class="btn btn-ghost" @onclick="ToggleForm">Cancel</button>
+                <button type="submit" class="btn btn-primary" disabled="@IsBusy">
+                    @(IsBusy ? "Saving..." : "Add to Study Plan")
+                </button>
+            </div>
+        </form>
+    }
+
+    @if (PlanItems.Count == 0)
+    {
+        <EmptyState Title="Nothing scheduled yet"
+                    Description="Plan a daily study intention or time block so you always know what comes next when you open FOCAL.">
+            <Action>
+                <button type="button" class="btn btn-secondary" @onclick="() => _showForm = true">Schedule your first activity</button>
+            </Action>
+        </EmptyState>
+    }
+    else
+    {
+        <div class="stack-lg">
+            @foreach (var group in PlanItems.GroupBy(p => p.PlannedDate))
+            {
+                <section>
+                    <div class="group-heading">@FormatDay(group.Key)</div>
+                    <div class="list-group">
+                        @foreach (var item in group)
+                        {
+                            <div class="list-row">
+                                <div class="row flex-1-min align-start">
+                                    <label class="focal-checkbox-wrap">
+                                        <input type="checkbox"
+                                               class="focal-checkbox"
+                                               checked="@item.IsCompleted"
+                                               @onchange="() => OnToggleCompleted.InvokeAsync(item.Id)"
+                                               aria-label="Toggle completion for @item.Title" />
+                                    </label>
+                                    <div class="stack-sm gap-1 flex-1-min">
+                                        <span class="@(item.IsCompleted ? "task-title-done" : "task-title-open")">@item.Title</span>
+                                        @if (!string.IsNullOrWhiteSpace(item.IntentionNote))
+                                        {
+                                            <span class="field-hint">@item.IntentionNote</span>
+                                        }
+                                        <div class="row-wrap">
+                                            @if (!string.IsNullOrWhiteSpace(item.ScheduledTimeLabel))
+                                            {
+                                                <StatusBadge Text="@item.ScheduledTimeLabel" />
+                                            }
+                                            @if (!string.IsNullOrWhiteSpace(item.SubjectName))
+                                            {
+                                                <StatusBadge Text="@item.SubjectName" Variant="accent" />
+                                            }
+                                            @if (item.PlannedMinutes.HasValue)
+                                            {
+                                                <StatusBadge Text="@($"{item.PlannedMinutes} min")" />
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="row shrink-0">
+                                    @if (!item.IsCompleted)
+                                    {
+                                        <button type="button" class="btn btn-secondary btn-sm" @onclick="() => OnStartFocus.InvokeAsync(item)" disabled="@IsBusy">
+                                            Focus
+                                        </button>
+                                    }
+                                    <button type="button" class="btn btn-ghost btn-sm" @onclick="() => OnRequestDelete.InvokeAsync(item)">
+                                        Delete
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </section>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<StudyPlanItemDto> PlanItems { get; set; } = Array.Empty<StudyPlanItemDto>();
+    [Parameter, EditorRequired] public IReadOnlyList<SubjectDto> Subjects { get; set; } = Array.Empty<SubjectDto>();
+    [Parameter, EditorRequired] public DateOnly TodayLocal { get; set; }
+    [Parameter] public bool IsBusy { get; set; }
+
+    [Parameter] public EventCallback<CreateStudyPlanItemRequest> OnCreatePlanItem { get; set; }
+    [Parameter] public EventCallback<int> OnToggleCompleted { get; set; }
+    [Parameter] public EventCallback<StudyPlanItemDto> OnRequestDelete { get; set; }
+    [Parameter] public EventCallback<StudyPlanItemDto> OnStartFocus { get; set; }
+
+    private bool _showForm;
+    private string? _validationError;
+    private string _title = string.Empty;
+    private DateTime _date = DateTime.Today;
+    private string _timeLabel = string.Empty;
+    private int? _subjectId;
+    private int? _minutes;
+    private string _note = string.Empty;
+
+    protected override void OnParametersSet()
+    {
+        if (!_showForm)
+        {
+            _date = TodayLocal.ToDateTime(TimeOnly.MinValue);
+        }
+    }
+
+    private void ToggleForm()
+    {
+        _showForm = !_showForm;
+        _validationError = null;
+        if (_showForm)
+        {
+            _date = TodayLocal.ToDateTime(TimeOnly.MinValue);
+        }
+    }
+
+    private async Task HandleSubmitAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_title))
+        {
+            _validationError = "Enter a study intention or activity title.";
+            return;
+        }
+
+        _validationError = null;
+        var req = new CreateStudyPlanItemRequest
+        {
+            Title = _title,
+            PlannedDate = DateOnly.FromDateTime(_date),
+            ScheduledTimeLabel = _timeLabel,
+            SubjectId = _subjectId,
+            PlannedMinutes = _minutes,
+            IntentionNote = _note
+        };
+
+        await OnCreatePlanItem.InvokeAsync(req);
+
+        _title = string.Empty;
+        _timeLabel = string.Empty;
+        _minutes = null;
+        _note = string.Empty;
+        _showForm = false;
+    }
+
+    private string FormatDay(DateOnly date)
+    {
+        if (date == TodayLocal) return "Today";
+        if (date == TodayLocal.AddDays(1)) return "Tomorrow";
+        return date.ToString("dddd, MMM d");
+    }
+}
