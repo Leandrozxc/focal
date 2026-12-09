@@ -4,6 +4,7 @@
 @inject IUserPreferencesService PreferencesService
 
 <div class="focal-shell">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
     <header class="focal-header">
         <div class="focal-header-inner">
             <NavLink href="" Match="NavLinkMatch.All" class="focal-brand" aria-label="FOCAL Home">
@@ -22,8 +23,8 @@
                 <button type="button"
                         class="btn btn-icon"
                         @onclick="ToggleThemeAsync"
-                        title="Switch color theme"
-                        aria-label="Switch color theme">
+                        title="@(_isLight ? "Switch to dark theme" : "Switch to light theme")"
+                        aria-label="@(_isLight ? "Switch to dark theme" : "Switch to light theme")">
                     @if (_isLight)
                     {
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -42,7 +43,7 @@
         </div>
     </header>
 
-    <main class="focal-main">
+    <main id="main-content" tabindex="-1" class="focal-main">
         @Body
     </main>
 
@@ -135,6 +136,7 @@
             AdaptationEnabled = p.AdaptationEnabled,
             AdaptationSensitivity = p.AdaptationSensitivity,
             StudyScheduleNote = p.StudyScheduleNote,
+            TimeZoneId = p.TimeZoneId,
             ThemeMode = nextMode,
             EnableBrowserNotifications = p.EnableBrowserNotifications,
             EnableSoundCues = p.EnableSoundCues,

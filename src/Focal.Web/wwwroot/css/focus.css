@@ -312,13 +312,10 @@
     .focus-shortcuts {
         display: none;
     }
-}
 
-.focus-progress-fill {
-    height: 100%;
-    background-color: var(--accent);
-    border-radius: var(--radius-full);
-    transition: width 350ms linear;
+    .centered-panel {
+        padding: var(--space-5);
+    }
 }
 
 .focus-active-topbar {

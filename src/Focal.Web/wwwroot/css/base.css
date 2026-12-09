@@ -11,6 +11,7 @@ body {
     margin: 0;
     padding: 0;
     min-height: 100%;
+    overflow-x: clip;
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     font-family: var(--font-sans);
@@ -70,9 +71,28 @@ button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 select:focus-visible,
-textarea:focus-visible {
+textarea:focus-visible,
+summary:focus-visible {
     outline: none;
     box-shadow: var(--focus-ring);
+}
+
+.skip-link {
+    position: absolute;
+    left: var(--space-4);
+    top: -100px;
+    z-index: 100;
+    padding: 0.5rem 0.9rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--accent);
+    color: #FFFFFF;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    transition: top var(--duration-fast) var(--ease-out);
+}
+
+.skip-link:focus-visible {
+    top: var(--space-3);
 }
 
 .tabular-nums {
@@ -249,6 +269,10 @@ textarea:focus-visible {
 
     .focal-main {
         padding: var(--space-6) var(--space-4) calc(var(--bottom-nav-height) + var(--space-10));
+    }
+
+    .focus-shell-main {
+        padding: var(--space-5) var(--space-4);
     }
 
     .focal-bottom-nav {

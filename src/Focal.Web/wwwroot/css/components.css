@@ -157,6 +157,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
+    min-width: 0;
 }
 
 .field-label {
@@ -225,6 +226,8 @@
 /* Segmented Control / Pills */
 .segmented {
     display: inline-flex;
+    flex-wrap: wrap;
+    max-width: 100%;
     padding: 3px;
     border-radius: var(--radius-sm);
     background-color: var(--bg-elevated);
@@ -594,7 +597,6 @@ dialog.focal-dialog::backdrop {
 .task-title-done { text-decoration: line-through; color: var(--text-muted); }
 .task-title-open { font-weight: 500; }
 .select-auto { width: auto; min-width: 150px; }
-.reset-override-wrap { margin-top: calc(var(--space-4) * -1); margin-bottom: var(--space-5); }
 .surface-compact { padding: var(--space-5); }
 .prose-hint { line-height: 1.6; }
 .reflection-quote { font-size: var(--text-sm); color: var(--text-secondary); margin-top: 2px; }
@@ -922,6 +924,29 @@ details.disclosure-card[open] .disclosure-chevron {
 }
 
 @media (max-width: 640px) {
+    .surface {
+        padding: var(--space-4);
+    }
+
+    details.disclosure-card > summary {
+        padding: var(--space-4);
+    }
+
+    .disclosure-body {
+        padding: var(--space-4);
+    }
+
+    .list-row {
+        flex-wrap: wrap;
+        padding: var(--space-4);
+        gap: var(--space-3);
+    }
+
+    .segmented-item {
+        min-height: 38px;
+        padding: 0.4375rem 0.65rem;
+    }
+
     .history-entry {
         padding: var(--space-4);
     }
