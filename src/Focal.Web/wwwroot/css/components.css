@@ -711,6 +711,39 @@ details.disclosure-card[open] .disclosure-chevron {
     margin-top: var(--space-10);
 }
 
+/* Password Visibility Toggle */
+.password-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.password-wrap .input {
+    padding-right: 2.75rem;
+}
+
+.password-toggle {
+    position: absolute;
+    right: 4px;
+    width: 36px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: color var(--duration-fast) var(--ease-out),
+                background-color var(--duration-fast) var(--ease-out);
+}
+
+.password-toggle:hover {
+    color: var(--text-primary);
+    background-color: var(--bg-hover);
+}
+
 @media (max-width: 640px) {
     .quick-add-bar {
         flex-wrap: wrap;
