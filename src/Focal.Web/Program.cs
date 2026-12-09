@@ -9,14 +9,23 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? "Data Source=focal.db";
+var rawConnectionString = DatabaseConnectionHelper.ResolveRawConnectionString(builder.Configuration);
+var usePostgres = DatabaseConnectionHelper.IsPostgresConnection(rawConnectionString);
 
 // Factory for Blazor Interactive Server concurrency safety + scoped DbContext for ASP.NET Core Identity.
-builder.Services.AddSingleton<SqlitePragmaInterceptor>();
-builder.Services.AddDbContextFactory<FocalDbContext>((sp, options) =>
-    options.UseSqlite(connectionString)
-           .AddInterceptors(sp.GetRequiredService<SqlitePragmaInterceptor>()));
+if (usePostgres)
+{
+    var npgsqlConnectionString = DatabaseConnectionHelper.NormalizePostgresConnectionString(rawConnectionString);
+    builder.Services.AddDbContextFactory<FocalDbContext>(options =>
+        options.UseNpgsql(npgsqlConnectionString));
+}
+else
+{
+    builder.Services.AddSingleton<SqlitePragmaInterceptor>();
+    builder.Services.AddDbContextFactory<FocalDbContext>((sp, options) =>
+        options.UseSqlite(rawConnectionString)
+               .AddInterceptors(sp.GetRequiredService<SqlitePragmaInterceptor>()));
+}
 
 builder.Services.AddScoped(sp =>
     sp.GetRequiredService<IDbContextFactory<FocalDbContext>>().CreateDbContext());
@@ -83,12 +92,20 @@ builder.Services.AddRazorComponents()
 
 var app = builder.Build();
 
-// Apply pending EF Core migrations on startup.
+// Initialize database schema on startup (EF migrations for SQLite; EnsureCreated + RLS lockdown for Supabase Postgres).
 await using (var scope = app.Services.CreateAsyncScope())
 {
     var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<FocalDbContext>>();
     await using var db = await dbFactory.CreateDbContextAsync();
-    await db.Database.MigrateAsync();
+    if (usePostgres)
+    {
+        await db.Database.EnsureCreatedAsync();
+        await db.Database.ExecuteSqlRawAsync(DatabaseConnectionHelper.SupabaseRlsLockdownSql);
+    }
+    else
+    {
+        await db.Database.MigrateAsync();
+    }
 }
 
 app.UseForwardedHeaders();

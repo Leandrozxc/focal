@@ -189,4 +189,20 @@ public sealed class ReliabilityRegressionTests
     {
         Assert.Equal(expected, AccountEndpoints.IsSafeLocalUrl(candidate));
     }
+
+    [Fact]
+    public void DatabaseConnectionHelper_DetectsAndNormalizesSupabasePostgresUri()
+    {
+        Assert.False(Focal.Web.Data.DatabaseConnectionHelper.IsPostgresConnection("Data Source=focal.db"));
+
+        var supabaseUri = "postgresql://postgres.projref:p%40ssword123@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres";
+        Assert.True(Focal.Web.Data.DatabaseConnectionHelper.IsPostgresConnection(supabaseUri));
+
+        var normalized = Focal.Web.Data.DatabaseConnectionHelper.NormalizePostgresConnectionString(supabaseUri);
+        Assert.Contains("Host=aws-0-ap-southeast-1.pooler.supabase.com", normalized);
+        Assert.Contains("Port=5432", normalized);
+        Assert.Contains("Username=postgres.projref", normalized);
+        Assert.Contains("Password=p@ssword123", normalized);
+        Assert.Contains("SSL Mode=Require", normalized);
+    }
 }

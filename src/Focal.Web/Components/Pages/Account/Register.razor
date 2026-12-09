@@ -26,6 +26,8 @@
                        name="email"
                        type="email"
                        class="input"
+                       @bind="_email"
+                       @bind:event="oninput"
                        required
                        autocomplete="email"
                        placeholder="you@example.com" />
@@ -37,10 +39,16 @@
                        name="password"
                        type="password"
                        class="input"
+                       @bind="_password"
+                       @bind:event="oninput"
                        required
                        minlength="8"
                        autocomplete="new-password" />
-                <span class="field-hint">At least 8 characters including a lowercase letter and a number.</span>
+                <div class="row-wrap mt-2">
+                    <StatusBadge Text="8+ chars" Variant="@(HasMinLength ? "success" : "default")" />
+                    <StatusBadge Text="Lowercase letter" Variant="@(HasLowercase ? "success" : "default")" />
+                    <StatusBadge Text="Number" Variant="@(HasDigit ? "success" : "default")" />
+                </div>
             </div>
 
             <div class="field">
@@ -49,12 +57,18 @@
                        name="confirmPassword"
                        type="password"
                        class="input"
+                       @bind="_confirmPassword"
+                       @bind:event="oninput"
                        required
                        minlength="8"
                        autocomplete="new-password" />
+                @if (!string.IsNullOrEmpty(_confirmPassword) && !PasswordsMatch)
+                {
+                    <span class="field-error">Passwords do not match.</span>
+                }
             </div>
 
-            <button type="submit" class="btn btn-primary w-full">
+            <button type="submit" class="btn btn-primary w-full" disabled="@(!CanSubmit)">
                 Create Account
             </button>
         </form>
@@ -68,4 +82,25 @@
 @code {
     [SupplyParameterFromQuery(Name = "error")]
     public string? Error { get; set; }
+
+    [SupplyParameterFromQuery(Name = "email")]
+    public string? EmailQuery { get; set; }
+
+    private string _email = string.Empty;
+    private string _password = string.Empty;
+    private string _confirmPassword = string.Empty;
+
+    private bool HasMinLength => _password.Length >= 8;
+    private bool HasLowercase => _password.Any(char.IsLower);
+    private bool HasDigit => _password.Any(char.IsDigit);
+    private bool PasswordsMatch => !string.IsNullOrEmpty(_password) && string.Equals(_password, _confirmPassword, StringComparison.Ordinal);
+    private bool CanSubmit => !string.IsNullOrWhiteSpace(_email) && HasMinLength && HasLowercase && HasDigit && PasswordsMatch;
+
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrWhiteSpace(EmailQuery) && string.IsNullOrWhiteSpace(_email))
+        {
+            _email = EmailQuery;
+        }
+    }
 }

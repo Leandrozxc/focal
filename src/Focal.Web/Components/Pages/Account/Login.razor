@@ -30,6 +30,7 @@
                        name="email"
                        type="email"
                        class="input"
+                       value="@Email"
                        required
                        autocomplete="email"
                        placeholder="you@example.com" />
@@ -64,6 +65,9 @@
 @code {
     [SupplyParameterFromQuery(Name = "error")]
     public string? Error { get; set; }
+
+    [SupplyParameterFromQuery(Name = "email")]
+    public string? Email { get; set; }
 
     [SupplyParameterFromQuery(Name = "returnUrl")]
     public string? ReturnUrl { get; set; }
