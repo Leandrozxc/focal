@@ -1,32 +1,37 @@
 /* FOCAL Focus Centerpiece & Distraction-Free Mode */
 
 /* Ambient Calm State Transitions on Active Focus */
-.focus-shell {
+.focus-shell,
+.focus-shell-main {
     transition: background-color 420ms var(--ease-out);
 }
 
-.focus-shell.state-paused {
+.focus-shell-main.state-paused {
     background-color: var(--bg-surface);
 }
 
+.focus-shell-main.state-break:not([class*="ambient-"]) {
+    background-image: radial-gradient(circle at 50% 0%, rgba(75, 168, 132, 0.06), transparent 60%);
+}
+
 /* Subtle Ambient Study Space Environments (restrained tonal tint only) */
-.focus-shell.ambient-library {
+.focus-shell-main.ambient-library {
     background-image: radial-gradient(circle at 50% 0%, rgba(196, 173, 138, 0.07), transparent 62%);
 }
 
-.focus-shell.ambient-rainyafternoon {
+.focus-shell-main.ambient-rainyafternoon {
     background-image: radial-gradient(circle at 50% 0%, rgba(124, 152, 186, 0.09), transparent 62%);
 }
 
-.focus-shell.ambient-coffeeshop {
+.focus-shell-main.ambient-coffeeshop {
     background-image: radial-gradient(circle at 50% 0%, rgba(191, 146, 108, 0.08), transparent 62%);
 }
 
-.focus-shell.ambient-quietnight {
+.focus-shell-main.ambient-quietnight {
     background-image: radial-gradient(circle at 50% 0%, rgba(112, 94, 230, 0.09), transparent 62%);
 }
 
-.focus-shell.ambient-forest {
+.focus-shell-main.ambient-forest {
     background-image: radial-gradient(circle at 50% 0%, rgba(75, 168, 132, 0.08), transparent 62%);
 }
 
@@ -266,6 +271,11 @@
     line-height: 1.05;
     color: var(--text-primary);
     font-variant-numeric: tabular-nums;
+    transition: opacity var(--duration-base) var(--ease-out);
+}
+
+.focus-ring-time.is-paused {
+    opacity: 0.72;
 }
 
 .focus-ring-sub {
@@ -313,12 +323,89 @@
 
 .focus-active-topbar {
     width: 100%;
-    max-width: 720px;
+    max-width: 780px;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: var(--space-3);
+    flex-wrap: wrap;
     padding: var(--space-5) var(--space-6);
     margin: 0 auto;
+}
+
+.focus-topbar-group {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+}
+
+.focus-topbar-select {
+    height: 32px;
+    padding: 0 1.8rem 0 0.65rem;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--text-secondary);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    width: auto;
+    min-width: 132px;
+    cursor: pointer;
+    transition: border-color var(--duration-fast) var(--ease-out),
+                color var(--duration-fast) var(--ease-out);
+}
+
+.focus-topbar-select:hover,
+.focus-topbar-select:focus {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+}
+
+.focus-topbar-btn {
+    height: 32px;
+    padding: 0 0.65rem;
+    font-size: var(--text-xs);
+    gap: 6px;
+}
+
+.focus-topbar-btn-danger:hover:not(:disabled) {
+    color: var(--danger);
+    background-color: var(--danger-subtle);
+}
+
+.completion-panel {
+    width: 100%;
+    max-width: 540px;
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: var(--space-7);
+}
+
+.completion-break-bar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-elevated);
+}
+
+.reflection-section {
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--border-subtle);
+}
+
+@media (max-width: 640px) {
+    .focus-active-topbar {
+        padding: var(--space-4);
+    }
+
+    .completion-panel {
+        padding: var(--space-5);
+    }
 }
 
 .focus-objective-pill {

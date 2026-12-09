@@ -25,21 +25,22 @@ else if (_completedSummary is not null)
             <span class="focal-brand-mark" aria-hidden="true"></span>
             <span>FOCAL</span>
         </span>
-        <div class="row">
+        <div class="focus-topbar-group">
             @if (_soundPlaying)
             {
-                <button type="button" class="btn btn-secondary btn-sm" @onclick="StopSoundAsync">
+                <button type="button" class="btn btn-secondary focus-topbar-btn" @onclick="StopSoundAsync">
                     Stop Music
                 </button>
             }
-            <button type="button" class="btn btn-ghost btn-sm" @onclick="ReturnToFocus">
+            <button type="button" class="btn btn-ghost focus-topbar-btn" @onclick="ReturnToFocus">
                 Return to Focus
             </button>
         </div>
     </div>
 
-    <main class="focus-shell-main @AmbientShellClass">
-        <div class="centered-panel stack-lg">
+    <main class="focus-shell-main @ShellStateClass">
+        <span class="sr-only" role="status" aria-live="polite">@_statusAnnouncement</span>
+        <div class="completion-panel stack-lg">
             @if (_completedSummary.Phase == SessionPhase.Focus)
             {
                 <div class="stack-sm">
@@ -54,13 +55,24 @@ else if (_completedSummary is not null)
                     </p>
                 </div>
 
-                <div class="surface-subtle">
-                    <p class="field-hint prose-hint">@_completedSummary.NextFocusSummary</p>
+                <div class="completion-break-bar">
+                    <div class="stack-xs">
+                        <div class="section-label mb-0">Recommended Next Step</div>
+                        <p class="field-hint prose-hint">@_completedSummary.NextFocusSummary</p>
+                    </div>
+                    <div class="row-wrap">
+                        <button type="button" class="btn btn-primary" @onclick="StartRecommendedBreakAsync" disabled="@_busy">
+                            Start @(_completedSummary.RecommendedNextBreakPhase == SessionPhase.LongBreak ? "Long" : "Short") Break (@_completedSummary.RecommendedNextBreakMinutes min)
+                        </button>
+                        <button type="button" class="btn btn-secondary" @onclick="ReturnToFocus">
+                            Return to Focus
+                        </button>
+                    </div>
                 </div>
 
                 @if (_prefs.EnablePostSessionRitual && _postRitualItems.Count > 0)
                 {
-                    <div class="surface-subtle stack-sm">
+                    <div class="reflection-section stack-sm">
                         <div class="section-label mb-0">Post-Session Ritual</div>
                         <div class="ritual-list">
                             @for (var i = 0; i < _postRitualItems.Count; i++)
@@ -85,15 +97,6 @@ else if (_completedSummary is not null)
                                     SessionId="@_completedSummary.SessionId"
                                     OnReflectionSaved="RefreshRecommendationAfterReflectionAsync" />
                 }
-
-                <div class="stack-sm">
-                    <button type="button" class="btn btn-primary w-full" @onclick="StartRecommendedBreakAsync" disabled="@_busy">
-                        Start @(_completedSummary.RecommendedNextBreakPhase == SessionPhase.LongBreak ? "Long" : "Short") Break (@_completedSummary.RecommendedNextBreakMinutes min)
-                    </button>
-                    <button type="button" class="btn btn-secondary w-full" @onclick="ReturnToFocus">
-                        Return to Focus
-                    </button>
-                </div>
             }
             else
             {
@@ -128,9 +131,9 @@ else if (_session is null)
 else
 {
     <div class="focus-active-topbar">
-        <div class="row-wrap">
+        <div class="focus-topbar-group">
             <StatusBadge Text="@PhaseBadgeText" Variant="@PhaseBadgeVariant" />
-            <select class="select select-auto"
+            <select class="select focus-topbar-select"
                     value="@_activeAmbientSpace"
                     @onchange="OnAmbientSpaceChangedAsync"
                     aria-label="Ambient study space">
@@ -143,32 +146,77 @@ else
             </select>
             @if (_activeAmbientSpace != "None")
             {
-                <button type="button" class="btn btn-ghost btn-sm" @onclick="ToggleAmbientSoundAsync">
-                    @(_ambientSoundOn ? "Mute Ambience" : "Play Ambience")
+                <button type="button"
+                        class="btn btn-ghost focus-topbar-btn"
+                        aria-pressed="@(_ambientSoundOn ? "true" : "false")"
+                        @onclick="ToggleAmbientSoundAsync">
+                    @if (_ambientSoundOn)
+                    {
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                        </svg>
+                        <span>Sound On</span>
+                    }
+                    else
+                    {
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                            <line x1="23" y1="9" x2="17" y2="15" />
+                            <line x1="17" y1="9" x2="23" y2="15" />
+                        </svg>
+                        <span>Muted</span>
+                    }
                 </button>
             }
         </div>
 
-        <div class="row">
-            <button type="button" class="btn btn-ghost btn-sm" @onclick="ToggleFullscreenAsync">
-                @(_isFullscreen ? "Exit Fullscreen" : "Fullscreen")
+        <div class="focus-topbar-group">
+            <button type="button"
+                    class="btn btn-ghost focus-topbar-btn"
+                    aria-pressed="@(_isFullscreen ? "true" : "false")"
+                    @onclick="ToggleFullscreenAsync">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    @if (_isFullscreen)
+                    {
+                        <polyline points="4 14 10 14 10 20" />
+                        <polyline points="20 10 14 10 14 4" />
+                        <line x1="14" y1="10" x2="21" y2="3" />
+                        <line x1="3" y1="21" x2="10" y2="14" />
+                    }
+                    else
+                    {
+                        <polyline points="15 3 21 3 21 9" />
+                        <polyline points="9 21 3 21 3 15" />
+                        <line x1="21" y1="3" x2="14" y2="10" />
+                        <line x1="3" y1="21" x2="10" y2="14" />
+                    }
+                </svg>
+                <span>@(_isFullscreen ? "Exit Fullscreen" : "Fullscreen")</span>
             </button>
             @if (_session.Phase == SessionPhase.Focus)
             {
-                <button type="button" class="btn btn-ghost btn-sm" @onclick="() => _showExitConfirm = true" disabled="@_busy">
+                <button type="button"
+                        class="btn btn-ghost focus-topbar-btn focus-topbar-btn-danger"
+                        @onclick="() => _showExitConfirm = true"
+                        disabled="@_busy">
                     End Session
                 </button>
             }
             else
             {
-                <button type="button" class="btn btn-ghost btn-sm" @onclick="ReturnToFocusFromBreakAsync" disabled="@_busy">
+                <button type="button"
+                        class="btn btn-ghost focus-topbar-btn"
+                        @onclick="ReturnToFocusFromBreakAsync"
+                        disabled="@_busy">
                     Return to Focus
                 </button>
             }
         </div>
     </div>
 
-    <main class="focus-shell-main @AmbientShellClass">
+    <main class="focus-shell-main @ShellStateClass">
+        <span class="sr-only" role="status" aria-live="polite">@_statusAnnouncement</span>
         <ErrorBanner Message="@_error" OnDismiss="() => _error = null" />
 
         @if (!string.IsNullOrWhiteSpace(_session.ObjectiveText))
@@ -199,7 +247,7 @@ else
                         stroke-dashoffset="@RingOffsetStr" />
             </svg>
             <div class="focus-ring-inner">
-                <div class="focus-ring-time" aria-live="off">@FormattedRemaining</div>
+                <div class="focus-ring-time @(_session.Status == SessionStatus.Paused ? "is-paused" : "")" aria-live="off">@FormattedRemaining</div>
                 @if (_session.Status == SessionStatus.Paused)
                 {
                     <div class="focus-paused-hint">Paused &middot; Timer frozen</div>
@@ -272,11 +320,24 @@ else
     private List<string> _postRitualItems = new();
     private readonly HashSet<int> _postRitualChecked = new();
     private string? _userId;
+    private string _statusAnnouncement = string.Empty;
 
     private string AmbientShellClass =>
         _prefs.EnableAmbientVisuals && !string.IsNullOrWhiteSpace(_activeAmbientSpace) && _activeAmbientSpace != "None"
-            ? $"focus-shell ambient-{_activeAmbientSpace.ToLowerInvariant()}"
+            ? $"ambient-{_activeAmbientSpace.ToLowerInvariant()}"
             : string.Empty;
+
+    private string ShellStateClass
+    {
+        get
+        {
+            var classes = new List<string>();
+            if (!string.IsNullOrEmpty(AmbientShellClass)) classes.Add(AmbientShellClass);
+            if (_session?.Status == SessionStatus.Paused) classes.Add("state-paused");
+            if (_session is not null && _session.Phase != SessionPhase.Focus) classes.Add("state-break");
+            return string.Join(' ', classes);
+        }
+    }
     private string? _error;
 
     private UserPreferencesDto _prefs = new();
@@ -524,6 +585,7 @@ else
         if (res.Succeeded)
         {
             _session = res.Value;
+            _statusAnnouncement = "Session paused.";
             await JS.InvokeVoidAsync("focal.stopAmbientSound");
         }
         else _error = res.ErrorMessage;
@@ -539,6 +601,7 @@ else
         if (res.Succeeded)
         {
             _session = res.Value;
+            _statusAnnouncement = "Session resumed.";
             if (_ambientSoundOn && _activeAmbientSpace != "None")
             {
                 await JS.InvokeAsync<bool>("focal.startAmbientSound", _activeAmbientSpace, 0.35);
@@ -560,8 +623,10 @@ else
         if (res.Succeeded)
         {
             StopDisplayLoop();
+            try { await JS.InvokeVoidAsync("focal.stopAmbientSound"); } catch { }
             _session = null;
             _completedSummary = res.Value;
+            _statusAnnouncement = "Focus session ended and saved.";
         }
         else
         {
@@ -588,6 +653,7 @@ else
 
         _session = null;
         _completedSummary = res.Value;
+        _statusAnnouncement = completedPhase == SessionPhase.Focus ? "Focus session complete." : "Break complete.";
 
         if (notifyUser)
         {
@@ -649,6 +715,7 @@ else
 
         _completedSummary = null;
         _session = res.Value;
+        _statusAnnouncement = "Break started.";
         StartDisplayLoop();
     }
 

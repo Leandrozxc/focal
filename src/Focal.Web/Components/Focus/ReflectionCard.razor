@@ -1,8 +1,14 @@
 @inject IReflectionService ReflectionService
 
-<div class="surface-subtle stack-md">
+<section class="reflection-section stack-md" aria-label="Post-session reflection">
     <div class="row-between">
-        <div class="section-label mb-0">Quick Reflection</div>
+        <div>
+            <div class="section-label mb-0">Quick Reflection</div>
+            @if (!_submitted)
+            {
+                <p class="field-hint mt-1">Optional — helps calibrate your next focus recommendation.</p>
+            }
+        </div>
         @if (_submitted)
         {
             <StatusBadge Text="Saved" Variant="success" />
@@ -25,6 +31,7 @@
                     var val = i;
                     <button type="button"
                             class="rating-btn @(_request.FocusRating == val ? "selected" : "")"
+                            aria-pressed="@(_request.FocusRating == val ? "true" : "false")"
                             @onclick="() => _request.FocusRating = val">
                         @val
                     </button>
@@ -44,6 +51,7 @@
                     var val = i;
                     <button type="button"
                             class="rating-btn @(_request.DifficultyRating == val ? "selected" : "")"
+                            aria-pressed="@(_request.DifficultyRating == val ? "true" : "false")"
                             @onclick="() => _request.DifficultyRating = val">
                         @val
                     </button>
@@ -58,18 +66,18 @@
         <div class="field">
             <span class="field-label">3. Did you experience interruptions?</span>
             <div class="segmented segmented-full" role="group" aria-label="Interruptions">
-                <button type="button" class="segmented-item @(_request.InterruptionLevel == InterruptionLevel.None ? "active" : "")" @onclick="() => _request.InterruptionLevel = InterruptionLevel.None">None</button>
-                <button type="button" class="segmented-item @(_request.InterruptionLevel == InterruptionLevel.Few ? "active" : "")" @onclick="() => _request.InterruptionLevel = InterruptionLevel.Few">A few</button>
-                <button type="button" class="segmented-item @(_request.InterruptionLevel == InterruptionLevel.Many ? "active" : "")" @onclick="() => _request.InterruptionLevel = InterruptionLevel.Many">Many</button>
+                <button type="button" class="segmented-item @(_request.InterruptionLevel == InterruptionLevel.None ? "active" : "")" aria-pressed="@(_request.InterruptionLevel == InterruptionLevel.None ? "true" : "false")" @onclick="() => _request.InterruptionLevel = InterruptionLevel.None">None</button>
+                <button type="button" class="segmented-item @(_request.InterruptionLevel == InterruptionLevel.Few ? "active" : "")" aria-pressed="@(_request.InterruptionLevel == InterruptionLevel.Few ? "true" : "false")" @onclick="() => _request.InterruptionLevel = InterruptionLevel.Few">A few</button>
+                <button type="button" class="segmented-item @(_request.InterruptionLevel == InterruptionLevel.Many ? "active" : "")" aria-pressed="@(_request.InterruptionLevel == InterruptionLevel.Many ? "true" : "false")" @onclick="() => _request.InterruptionLevel = InterruptionLevel.Many">Many</button>
             </div>
         </div>
 
         <div class="field">
             <span class="field-label">4. Next session length preference?</span>
             <div class="segmented segmented-full" role="group" aria-label="Duration preference">
-                <button type="button" class="segmented-item @(_request.DurationPreference == DurationPreference.Shorter ? "active" : "")" @onclick="() => _request.DurationPreference = DurationPreference.Shorter">Shorter</button>
-                <button type="button" class="segmented-item @(_request.DurationPreference == DurationPreference.JustRight ? "active" : "")" @onclick="() => _request.DurationPreference = DurationPreference.JustRight">Just Right</button>
-                <button type="button" class="segmented-item @(_request.DurationPreference == DurationPreference.Longer ? "active" : "")" @onclick="() => _request.DurationPreference = DurationPreference.Longer">Longer</button>
+                <button type="button" class="segmented-item @(_request.DurationPreference == DurationPreference.Shorter ? "active" : "")" aria-pressed="@(_request.DurationPreference == DurationPreference.Shorter ? "true" : "false")" @onclick="() => _request.DurationPreference = DurationPreference.Shorter">Shorter</button>
+                <button type="button" class="segmented-item @(_request.DurationPreference == DurationPreference.JustRight ? "active" : "")" aria-pressed="@(_request.DurationPreference == DurationPreference.JustRight ? "true" : "false")" @onclick="() => _request.DurationPreference = DurationPreference.JustRight">Just Right</button>
+                <button type="button" class="segmented-item @(_request.DurationPreference == DurationPreference.Longer ? "active" : "")" aria-pressed="@(_request.DurationPreference == DurationPreference.Longer ? "true" : "false")" @onclick="() => _request.DurationPreference = DurationPreference.Longer">Longer</button>
             </div>
         </div>
 
@@ -115,7 +123,7 @@
             </button>
         </div>
     }
-</div>
+</section>
 
 @code {
     [Parameter, EditorRequired] public string UserId { get; set; } = string.Empty;
