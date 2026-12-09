@@ -719,19 +719,27 @@ details.disclosure-card[open] .disclosure-chevron {
 }
 
 .password-wrap .input {
-    padding-right: 2.75rem;
+    padding-right: 2.5rem;
+}
+
+.password-wrap input[type="password"]::-ms-reveal,
+.password-wrap input[type="password"]::-ms-clear {
+    display: none;
 }
 
 .password-toggle {
     position: absolute;
-    right: 4px;
-    width: 36px;
-    height: 36px;
+    top: 50%;
+    right: 5px;
+    transform: translateY(-50%);
+    width: 28px;
+    height: 28px;
+    padding: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     border: none;
-    border-radius: var(--radius-sm);
+    border-radius: 4px;
     background: transparent;
     color: var(--text-muted);
     cursor: pointer;
