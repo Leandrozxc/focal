@@ -7,7 +7,7 @@
 
 <PageTitle>Settings — FOCAL</PageTitle>
 
-<PageHeader Title="Settings" Subtitle="Personalize your study rhythm, appearance, and optional audio or adaptive controls.">
+<PageHeader Title="Settings" Subtitle="Personalize your appearance, study rhythm, audio environment, and session routines.">
     <Actions>
         <button type="button" class="btn btn-secondary btn-sm" @onclick='() => Navigation.NavigateTo("/onboarding")'>
             Revisit Onboarding
@@ -27,21 +27,43 @@ else
 
         <ErrorBanner Message="@_error" OnDismiss="() => _error = null" />
 
-        @if (!string.IsNullOrWhiteSpace(_savedMessage))
-        {
-            <div class="banner banner-info" role="status">
-                <span>@_savedMessage</span>
-                <button type="button" class="btn btn-ghost btn-sm" @onclick="() => _savedMessage = null">Dismiss</button>
-            </div>
-        }
-
+        @* 1. Appearance & Profile *@
         <section class="surface stack-md">
-            <div class="section-label mb-0">Profile &amp; Appearance</div>
+            <h2 class="section-label mb-0">Appearance &amp; Profile</h2>
+
+            <div class="row-between row-wrap">
+                <div>
+                    <div class="toggle-title">Color Theme</div>
+                    <div class="toggle-desc">Choose warm charcoal dark mode, soft off-white light mode, or match your system.</div>
+                </div>
+                <div class="segmented" role="group" aria-label="Theme selection">
+                    <button type="button"
+                            class="segmented-item @(_model.ThemeMode == ThemeMode.Dark ? "active" : "")"
+                            aria-pressed="@(_model.ThemeMode == ThemeMode.Dark ? "true" : "false")"
+                            @onclick="() => SetThemeAsync(ThemeMode.Dark)">
+                        Dark
+                    </button>
+                    <button type="button"
+                            class="segmented-item @(_model.ThemeMode == ThemeMode.Light ? "active" : "")"
+                            aria-pressed="@(_model.ThemeMode == ThemeMode.Light ? "true" : "false")"
+                            @onclick="() => SetThemeAsync(ThemeMode.Light)">
+                        Light
+                    </button>
+                    <button type="button"
+                            class="segmented-item @(_model.ThemeMode == ThemeMode.System ? "active" : "")"
+                            aria-pressed="@(_model.ThemeMode == ThemeMode.System ? "true" : "false")"
+                            @onclick="() => SetThemeAsync(ThemeMode.System)">
+                        System
+                    </button>
+                </div>
+            </div>
+
+            <hr class="divider" />
 
             <div class="form-grid-2">
                 <div class="field">
                     <label class="field-label" for="pref-name">Preferred Name</label>
-                    <InputText id="pref-name" class="input" @bind-Value="_model.PreferredName" maxlength="60" />
+                    <InputText id="pref-name" class="input" @bind-Value="_model.PreferredName" maxlength="60" placeholder="Optional" />
                     <ValidationMessage For="() => _model.PreferredName" class="field-error" />
                 </div>
                 <div class="field">
@@ -62,25 +84,14 @@ else
                 <InputText id="pref-schedule" class="input" @bind-Value="_model.StudyScheduleNote" placeholder="e.g., Mornings 8–10 AM, Weeknights 7–9 PM" maxlength="160" />
                 <ValidationMessage For="() => _model.StudyScheduleNote" class="field-error" />
             </div>
-
-            <div class="row-between pt-2">
-                <div>
-                    <div class="toggle-title">Color Theme</div>
-                    <div class="toggle-desc">Choose warm charcoal dark mode or soft off-white light mode.</div>
-                </div>
-                <div class="segmented" role="group" aria-label="Theme selection">
-                    <button type="button" class="segmented-item @(_model.ThemeMode == ThemeMode.Dark ? "active" : "")" @onclick="() => SetThemeAsync(ThemeMode.Dark)">Dark</button>
-                    <button type="button" class="segmented-item @(_model.ThemeMode == ThemeMode.Light ? "active" : "")" @onclick="() => SetThemeAsync(ThemeMode.Light)">Light</button>
-                    <button type="button" class="segmented-item @(_model.ThemeMode == ThemeMode.System ? "active" : "")" @onclick="() => SetThemeAsync(ThemeMode.System)">System</button>
-                </div>
-            </div>
         </section>
 
+        @* 2. Focus & Adaptive Rhythm *@
         <section class="surface stack-md">
-            <div class="section-label mb-0">Core Study Rhythm</div>
+            <h2 class="section-label mb-0">Focus Preferences</h2>
             <div class="form-grid-2">
                 <div class="field">
-                    <label class="field-label" for="pref-focus">Preferred Focus (min)</label>
+                    <label class="field-label" for="pref-focus">Default Focus Duration (min)</label>
                     <InputNumber id="pref-focus" class="input tabular-nums" @bind-Value="_model.PreferredFocusMinutes" />
                     <ValidationMessage For="() => _model.PreferredFocusMinutes" class="field-error" />
                 </div>
@@ -96,9 +107,9 @@ else
             <summary>
                 <div>
                     <div class="toggle-title">Adaptive Engine &amp; Comfort Bounds</div>
-                    <div class="toggle-desc">
-                        @(_model.AdaptationEnabled ? $"{_model.AdaptationSensitivity} pace" : "Paused") &middot;
-                        @_model.MinFocusMinutes–@_model.MaxFocusMinutes min bounds &middot;
+                    <div class="toggle-desc tabular-nums">
+                        @(_model.AdaptationEnabled ? $"{_model.AdaptationSensitivity} pace" : "Adaptation paused") &middot;
+                        @_model.MinFocusMinutes–@_model.MaxFocusMinutes min range &middot;
                         @_model.LongBreakMinutes min long break
                     </div>
                 </div>
@@ -127,20 +138,35 @@ else
                         <div class="toggle-desc">Controls how quickly intervals step up or down when patterns emerge.</div>
                     </div>
                     <div class="segmented" role="group" aria-label="Adaptation sensitivity">
-                        <button type="button" class="segmented-item @(_model.AdaptationSensitivity == AdaptationSensitivity.Gentle ? "active" : "")" @onclick="() => _model.AdaptationSensitivity = AdaptationSensitivity.Gentle">Gentle</button>
-                        <button type="button" class="segmented-item @(_model.AdaptationSensitivity == AdaptationSensitivity.Balanced ? "active" : "")" @onclick="() => _model.AdaptationSensitivity = AdaptationSensitivity.Balanced">Balanced</button>
-                        <button type="button" class="segmented-item @(_model.AdaptationSensitivity == AdaptationSensitivity.Responsive ? "active" : "")" @onclick="() => _model.AdaptationSensitivity = AdaptationSensitivity.Responsive">Responsive</button>
+                        <button type="button"
+                                class="segmented-item @(_model.AdaptationSensitivity == AdaptationSensitivity.Gentle ? "active" : "")"
+                                aria-pressed="@(_model.AdaptationSensitivity == AdaptationSensitivity.Gentle ? "true" : "false")"
+                                @onclick="() => _model.AdaptationSensitivity = AdaptationSensitivity.Gentle">
+                            Gentle
+                        </button>
+                        <button type="button"
+                                class="segmented-item @(_model.AdaptationSensitivity == AdaptationSensitivity.Balanced ? "active" : "")"
+                                aria-pressed="@(_model.AdaptationSensitivity == AdaptationSensitivity.Balanced ? "true" : "false")"
+                                @onclick="() => _model.AdaptationSensitivity = AdaptationSensitivity.Balanced">
+                            Balanced
+                        </button>
+                        <button type="button"
+                                class="segmented-item @(_model.AdaptationSensitivity == AdaptationSensitivity.Responsive ? "active" : "")"
+                                aria-pressed="@(_model.AdaptationSensitivity == AdaptationSensitivity.Responsive ? "true" : "false")"
+                                @onclick="() => _model.AdaptationSensitivity = AdaptationSensitivity.Responsive">
+                            Responsive
+                        </button>
                     </div>
                 </div>
 
                 <div class="form-grid-2">
                     <div class="field">
-                        <label class="field-label" for="min-focus">Minimum Bound (min)</label>
+                        <label class="field-label" for="min-focus">Minimum Focus Bound (min)</label>
                         <InputNumber id="min-focus" class="input tabular-nums" @bind-Value="_model.MinFocusMinutes" />
                         <ValidationMessage For="() => _model.MinFocusMinutes" class="field-error" />
                     </div>
                     <div class="field">
-                        <label class="field-label" for="max-focus">Maximum Bound (min)</label>
+                        <label class="field-label" for="max-focus">Maximum Focus Bound (min)</label>
                         <InputNumber id="max-focus" class="input tabular-nums" @bind-Value="_model.MaxFocusMinutes" />
                         <ValidationMessage For="() => _model.MaxFocusMinutes" class="field-error" />
                     </div>
@@ -158,13 +184,14 @@ else
             </div>
         </details>
 
+        @* 3. Audio & Ambient Spaces (Consolidated) *@
         <details class="disclosure-card">
             <summary>
                 <div>
-                    <div class="toggle-title">Completion Music, Break Cues &amp; Notifications</div>
+                    <div class="toggle-title">Audio &amp; Ambient Spaces</div>
                     <div class="toggle-desc">
-                        @(_model.EnableSoundCues ? _model.CompletionSound : "Sound off") &middot;
-                        Notifications: @(_model.EnableBrowserNotifications ? "On" : "Off")
+                        Space: @FormatAmbientLabel(_model.AmbientSpace) &middot;
+                        Completion: @(_model.EnableSoundCues ? FormatSoundLabel(_model.CompletionSound) : "Off")
                     </div>
                 </div>
                 <svg class="disclosure-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -173,10 +200,50 @@ else
             </summary>
 
             <div class="disclosure-body stack-md">
+                <div class="field">
+                    <label class="field-label" for="ambient-space">Default Ambient Space</label>
+                    <InputSelect id="ambient-space" class="select" @bind-Value="_model.AmbientSpace">
+                        <option value="None">Off (No ambient sound or visual tint)</option>
+                        <option value="Library">Library</option>
+                        <option value="RainyAfternoon">Rainy Afternoon</option>
+                        <option value="CoffeeShop">Coffee Shop</option>
+                        <option value="QuietNight">Quiet Night</option>
+                        <option value="Forest">Forest Ambience</option>
+                    </InputSelect>
+                </div>
+
+                <div class="toggle-row">
+                    <div>
+                        <div class="toggle-title">Ambient Soundscape</div>
+                        <div class="toggle-desc">Play subtle synthesized ambience automatically during active focus sessions.</div>
+                    </div>
+                    <button type="button"
+                            class="switch"
+                            role="switch"
+                            aria-checked="@(_model.EnableAmbientSound ? "true" : "false")"
+                            aria-label="Ambient Soundscape"
+                            @onclick="() => _model.EnableAmbientSound = !_model.EnableAmbientSound"></button>
+                </div>
+
+                <div class="toggle-row">
+                    <div>
+                        <div class="toggle-title">Subtle Visual Tint</div>
+                        <div class="toggle-desc">Apply a restrained ambient color tint in Focus Mode. Turn off to disable all visual effects.</div>
+                    </div>
+                    <button type="button"
+                            class="switch"
+                            role="switch"
+                            aria-checked="@(_model.EnableAmbientVisuals ? "true" : "false")"
+                            aria-label="Subtle Visual Tint"
+                            @onclick="() => _model.EnableAmbientVisuals = !_model.EnableAmbientVisuals"></button>
+                </div>
+
+                <hr class="divider" />
+
                 <div class="toggle-row">
                     <div>
                         <div class="toggle-title">Completion Music &amp; Sound</div>
-                        <div class="toggle-desc">Play a melody or your own audio file when a focus session or break finishes.</div>
+                        <div class="toggle-desc">Play a gentle melody or your own audio file when a session or break finishes.</div>
                     </div>
                     <button type="button"
                             class="switch"
@@ -246,69 +313,18 @@ else
                         }
                     </div>
                 }
-
-                <div class="toggle-row">
-                    <div>
-                        <div class="toggle-title">Stretching Reminders</div>
-                        <div class="toggle-desc">Show gentle posture and stretch cues during breaks.</div>
-                    </div>
-                    <button type="button"
-                            class="switch"
-                            role="switch"
-                            aria-checked="@(_model.EnableStretchReminders ? "true" : "false")"
-                            aria-label="Stretching Reminders"
-                            @onclick="() => _model.EnableStretchReminders = !_model.EnableStretchReminders"></button>
-                </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div class="toggle-title">Hydration Reminders</div>
-                        <div class="toggle-desc">Remind you to drink water between focus intervals.</div>
-                    </div>
-                    <button type="button"
-                            class="switch"
-                            role="switch"
-                            aria-checked="@(_model.EnableHydrationReminders ? "true" : "false")"
-                            aria-label="Hydration Reminders"
-                            @onclick="() => _model.EnableHydrationReminders = !_model.EnableHydrationReminders"></button>
-                </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div class="toggle-title">Browser Session Notifications</div>
-                        <div class="toggle-desc">Permission status: <strong>@_notificationStatus</strong></div>
-                    </div>
-                    <div class="row">
-                        @if (_notificationStatus != "granted")
-                        {
-                            <button type="button" class="btn btn-secondary btn-sm" @onclick="RequestNotificationsAsync">
-                                Allow
-                            </button>
-                        }
-                        <button type="button"
-                                class="switch"
-                                role="switch"
-                                aria-checked="@(_model.EnableBrowserNotifications ? "true" : "false")"
-                                aria-label="Browser Session Notifications"
-                                @onclick="() => _model.EnableBrowserNotifications = !_model.EnableBrowserNotifications"></button>
-                    </div>
-                </div>
-
-                <div class="surface-subtle">
-                    <p class="field-hint prose-hint">
-                        <strong>Privacy &amp; Browser Note:</strong> As a web application, FOCAL cannot block other desktop applications or external browser tabs without native OS integrations. FOCAL supports distraction-free full-screen focus mode and optional browser notifications within standard browser security boundaries.
-                    </p>
-                </div>
             </div>
         </details>
 
+        @* 4. Rituals, Break Cues & Notifications *@
         <details class="disclosure-card">
             <summary>
                 <div>
-                    <div class="toggle-title">Ambient Study Spaces &amp; Focus Rituals</div>
+                    <div class="toggle-title">Rituals, Break Cues &amp; Notifications</div>
                     <div class="toggle-desc">
-                        Space: @(_model.AmbientSpace == "None" ? "Off" : _model.AmbientSpace) &middot;
-                        Rituals: @(_model.EnablePreSessionRitual || _model.EnablePostSessionRitual ? "Enabled" : "Off")
+                        Rituals: @(_model.EnablePreSessionRitual || _model.EnablePostSessionRitual ? "On" : "Off") &middot;
+                        Break cues: @(_model.EnableStretchReminders || _model.EnableHydrationReminders ? "On" : "Off") &middot;
+                        Notifications: @(_model.EnableBrowserNotifications ? "On" : "Off")
                     </div>
                 </div>
                 <svg class="disclosure-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -317,46 +333,6 @@ else
             </summary>
 
             <div class="disclosure-body stack-md">
-                <div class="field">
-                    <label class="field-label" for="ambient-space">Default Ambient Space</label>
-                    <InputSelect id="ambient-space" class="select" @bind-Value="_model.AmbientSpace">
-                        <option value="None">Off (No ambient sound or visual tint)</option>
-                        <option value="Library">Library</option>
-                        <option value="RainyAfternoon">Rainy Afternoon</option>
-                        <option value="CoffeeShop">Coffee Shop</option>
-                        <option value="QuietNight">Quiet Night</option>
-                        <option value="Forest">Forest Ambience</option>
-                    </InputSelect>
-                </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div class="toggle-title">Enable Ambient Soundscape</div>
-                        <div class="toggle-desc">Automatically play subtle synthesized ambience during active focus sessions.</div>
-                    </div>
-                    <button type="button"
-                            class="switch"
-                            role="switch"
-                            aria-checked="@(_model.EnableAmbientSound ? "true" : "false")"
-                            aria-label="Enable Ambient Soundscape"
-                            @onclick="() => _model.EnableAmbientSound = !_model.EnableAmbientSound"></button>
-                </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div class="toggle-title">Enable Subtle Visual Tint</div>
-                        <div class="toggle-desc">Apply a restrained ambient color tint in Focus Mode. Turn off to disable all visual effects.</div>
-                    </div>
-                    <button type="button"
-                            class="switch"
-                            role="switch"
-                            aria-checked="@(_model.EnableAmbientVisuals ? "true" : "false")"
-                            aria-label="Enable Subtle Visual Tint"
-                            @onclick="() => _model.EnableAmbientVisuals = !_model.EnableAmbientVisuals"></button>
-                </div>
-
-                <hr class="divider" />
-
                 <div class="toggle-row">
                     <div>
                         <div class="toggle-title">Pre-Session Ritual Checklist</div>
@@ -398,10 +374,75 @@ else
                         <InputTextArea id="post-ritual-items" class="textarea" @bind-Value="_model.PostSessionRitualItems" maxlength="500" />
                     </div>
                 }
+
+                <hr class="divider" />
+
+                <div class="toggle-row">
+                    <div>
+                        <div class="toggle-title">Stretching Reminders</div>
+                        <div class="toggle-desc">Show gentle posture and stretch cues during breaks.</div>
+                    </div>
+                    <button type="button"
+                            class="switch"
+                            role="switch"
+                            aria-checked="@(_model.EnableStretchReminders ? "true" : "false")"
+                            aria-label="Stretching Reminders"
+                            @onclick="() => _model.EnableStretchReminders = !_model.EnableStretchReminders"></button>
+                </div>
+
+                <div class="toggle-row">
+                    <div>
+                        <div class="toggle-title">Hydration Reminders</div>
+                        <div class="toggle-desc">Remind you to drink water between focus intervals.</div>
+                    </div>
+                    <button type="button"
+                            class="switch"
+                            role="switch"
+                            aria-checked="@(_model.EnableHydrationReminders ? "true" : "false")"
+                            aria-label="Hydration Reminders"
+                            @onclick="() => _model.EnableHydrationReminders = !_model.EnableHydrationReminders"></button>
+                </div>
+
+                <div class="toggle-row">
+                    <div>
+                        <div class="toggle-title">Browser Session Notifications</div>
+                        <div class="toggle-desc">Browser permission: <strong>@FormatNotificationStatus(_notificationStatus)</strong></div>
+                    </div>
+                    <div class="row">
+                        @if (_notificationStatus != "granted" && _notificationStatus != "unsupported")
+                        {
+                            <button type="button" class="btn btn-secondary btn-sm" @onclick="RequestNotificationsAsync">
+                                Allow
+                            </button>
+                        }
+                        <button type="button"
+                                class="switch"
+                                role="switch"
+                                aria-checked="@(_model.EnableBrowserNotifications ? "true" : "false")"
+                                aria-label="Browser Session Notifications"
+                                @onclick="() => _model.EnableBrowserNotifications = !_model.EnableBrowserNotifications"></button>
+                    </div>
+                </div>
+
+                <div class="surface-subtle">
+                    <p class="field-hint prose-hint">
+                        <strong>Privacy &amp; Browser Note:</strong> As a web application, FOCAL cannot block other desktop applications or external browser tabs without native OS integrations. FOCAL supports distraction-free full-screen focus mode and optional browser notifications within standard browser security boundaries.
+                    </p>
+                </div>
             </div>
         </details>
 
-        <div class="row justify-end">
+        <div class="settings-save-bar">
+            <div role="status" aria-live="polite">
+                @if (!string.IsNullOrWhiteSpace(_savedMessage))
+                {
+                    <span class="settings-saved-note">@_savedMessage</span>
+                }
+                else
+                {
+                    <span class="field-hint">Changes take effect across your workspace once saved.</span>
+                }
+            </div>
             <button type="submit" class="btn btn-primary" disabled="@_saving">
                 @(_saving ? "Saving..." : "Save Preferences")
             </button>
@@ -409,7 +450,7 @@ else
     </EditForm>
 
     <section class="surface stack-md mt-6">
-        <div class="section-label mb-0">Account</div>
+        <h2 class="section-label mb-0">Account</h2>
         <div class="row-between row-wrap">
             <AuthorizeView>
                 <Authorized Context="auth">
@@ -433,7 +474,7 @@ else
     private string? _userId;
     private string? _error;
     private string? _savedMessage;
-    private string _notificationStatus = "checking...";
+    private string _notificationStatus = "checking";
     private string _customAudioName = string.Empty;
     private string? _customAudioError;
     private ElementReference _customAudioInput;
@@ -568,4 +609,34 @@ else
         await JS.InvokeAsync<string>("focal.applyTheme", _model.ThemeMode.ToString().ToLowerInvariant());
         _savedMessage = "Preferences saved.";
     }
+
+    private static string FormatAmbientLabel(string space) => space switch
+    {
+        "Library" => "Library",
+        "RainyAfternoon" => "Rainy Afternoon",
+        "CoffeeShop" => "Coffee Shop",
+        "QuietNight" => "Quiet Night",
+        "Forest" => "Forest Ambience",
+        _ => "Off"
+    };
+
+    private static string FormatSoundLabel(string sound) => sound switch
+    {
+        "WarmPiano" => "Warm Piano",
+        "LofiMelody" => "Lo-fi Melody",
+        "ZenBowl" => "Zen Bowl",
+        "BrightBell" => "Bright Bell",
+        "GentleChime" => "Gentle Chime",
+        "Custom" => "Custom Audio",
+        _ => sound
+    };
+
+    private static string FormatNotificationStatus(string status) => status switch
+    {
+        "granted" => "Allowed",
+        "denied" => "Blocked in browser",
+        "default" => "Not requested",
+        "unsupported" => "Not supported",
+        _ => "Checking..."
+    };
 }

@@ -902,6 +902,25 @@ details.disclosure-card[open] .disclosure-chevron {
     color: var(--text-secondary);
 }
 
+/* Settings Save Bar */
+.settings-save-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    flex-wrap: wrap;
+    padding: var(--space-4) var(--space-5);
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface);
+}
+
+.settings-saved-note {
+    font-size: var(--text-sm);
+    color: var(--success);
+    font-weight: 500;
+}
+
 @media (max-width: 640px) {
     .history-entry {
         padding: var(--space-4);
