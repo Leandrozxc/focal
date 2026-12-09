@@ -6,6 +6,8 @@ using Focal.Web.Services;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -99,7 +101,18 @@ await using (var scope = app.Services.CreateAsyncScope())
     await using var db = await dbFactory.CreateDbContextAsync();
     if (usePostgres)
     {
-        await db.Database.EnsureCreatedAsync();
+        // Supabase pre-populates internal schemas (auth, storage, realtime), which makes EnsureCreatedAsync()
+        // think the database already has tables and skip creation. Check specifically for public."AspNetUsers".
+        var hasFocalTables = await db.Database
+            .SqlQueryRaw<int>("SELECT COUNT(*)::int AS \"Value\" FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'AspNetUsers'")
+            .SingleAsync();
+
+        if (hasFocalTables == 0)
+        {
+            var creator = db.Database.GetService<IRelationalDatabaseCreator>();
+            await creator.CreateTablesAsync();
+        }
+
         await db.Database.ExecuteSqlRawAsync(DatabaseConnectionHelper.SupabaseRlsLockdownSql);
     }
     else
