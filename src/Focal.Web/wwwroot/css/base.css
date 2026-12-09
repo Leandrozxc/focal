@@ -33,6 +33,11 @@ h1 {
     line-height: 1.25;
 }
 
+h1:focus,
+main:focus {
+    outline: none;
+}
+
 h2 {
     font-size: var(--text-xl);
     font-weight: 600;
